@@ -185,6 +185,17 @@ function createFilterFunction(ignore: string | RegExp | Array<string | RegExp>):
 }
 
 /**
+ * Streams a file through SHA-256 without loading it fully into memory.
+ */
+async function hashFileContent(path: string): Promise<string> {
+  const hasher = new Bun.CryptoHasher("sha256");
+  for await (const chunk of Bun.file(path).stream()) {
+    hasher.update(chunk);
+  }
+  return hasher.digest("hex");
+}
+
+/**
  * Compare source and destination to check if they are identical
  * Returns true if they are the same, false if different
  */
@@ -203,9 +214,15 @@ async function compareSourceAndDest(
     }
 
     if (sourceStat.isFile()) {
-      // For files, compare size and modification time
-      // If both match, we consider them identical (avoids reading entire file content)
-      return sourceStat.size === destStat.size && sourceStat.mtimeMs === destStat.mtimeMs;
+      // different sizes mean different content.
+      if (sourceStat.size !== destStat.size) return false;
+      try {
+        const [sourceHash, destHash] = await Promise.all([hashFileContent(source), hashFileContent(dest)]);
+        return sourceHash === destHash;
+      } catch {
+        // if we can't read it we assume they are different as it is safer.
+        return false;
+      }
     }
 
     if (sourceStat.isDirectory()) {

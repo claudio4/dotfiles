@@ -1,4 +1,4 @@
-import { exists, writeFile } from "fs/promises";
+import { rename, unlink } from "fs/promises";
 import { dirname } from "path";
 import { mkdir } from "internal/fs"; // reuse the existing idempotent mkdir
 import { markAsErrorHandled } from "./utils";
@@ -43,6 +43,9 @@ export interface DownloadResult {
  * Idempotently downloads a file from `url` to `destination`.
  *
  * - Creates parent directories as needed.
+ * - Streams into a temp file next to the destination and publishes with an
+ *   atomic rename, so an interrupted/failed download never leaves a truncated
+ *   file behind (without a hash, such a file would look up-to-date forever).
  * - When a SHA-256 `hash` is provided in options, skips the download if the
  *   existing file already matches, and verifies the downloaded content.
  * - Without a hash the download is skipped when the destination already exists
@@ -86,32 +89,55 @@ export async function downloadFile(
     throw new Error(`Failed to download ${url}: ${response.status} ${response.statusText}`);
   }
 
-  const writer = destFile.writer();
+  if (!response.body) {
+    throw new Error(`Failed to download ${url}: empty response body`);
+  }
+
+  // Same-directory temp file guarantees the same filesystem so the final
+  // rename is atomic. Overwritten fresh on every run, so a stale
+  // temp file from a killed process can never poison a later download.
+  const tmpPath = `${destination}.tmp`;
+  const writer = Bun.file(tmpPath).writer();
+  let downloadedHash: string | null = null;
   try {
     if (hash) {
       const hasher = new Bun.CryptoHasher("sha256");
 
-      for await (const chunk of response.body!) {
+      for await (const chunk of response.body) {
         hasher.update(chunk);
         writer.write(chunk);
       }
 
-      const downloadedHash = hasher.digest("hex");
-      const expected = normalizeHash(hash);
-
-      if (downloadedHash !== expected) {
-        // prevent leavign behind a undesired file
-        markAsErrorHandled(destFile.delete());
-        throw new Error(`Hash mismatch for ${url}: expected ${expected}, got ${downloadedHash}`);
-      }
+      downloadedHash = hasher.digest("hex");
     } else {
       // for some reason this is way faster than destfile.Write(response)
-      for await (const chunk of response.body!) {
+      for await (const chunk of response.body) {
         writer.write(chunk);
       }
     }
-  } finally {
+
     await writer.end();
+  } catch (error) {
+    // Download failed mid-stream: drop the temp file, destination untouched.
+    markAsErrorHandled(unlink(tmpPath));
+    throw error;
+  }
+
+  if (hash) {
+    const expected = normalizeHash(hash);
+
+    if (downloadedHash !== expected) {
+      markAsErrorHandled(unlink(tmpPath));
+      throw new Error(`Hash mismatch for ${url}: expected ${expected}, got ${downloadedHash}`);
+    }
+  }
+
+  try {
+    await rename(tmpPath, destination);
+  } catch {
+    // Windows: rename won't overwrite an existing file, remove it first.
+    await unlink(destination).catch(() => {});
+    await rename(tmpPath, destination);
   }
 
   result.changed = true;
@@ -126,14 +152,10 @@ function normalizeHash(hash: string): string {
   return hash.toLowerCase().trim();
 }
 
-function hashBuffer(data: Uint8Array): string {
-  const hasher = new Bun.CryptoHasher("sha256");
-  hasher.update(data);
-  return hasher.digest("hex");
-}
-
 async function hashFile(path: string): Promise<string> {
-  const file = Bun.file(path);
-  const data = new Uint8Array(await file.arrayBuffer());
-  return hashBuffer(data);
+  const hasher = new Bun.CryptoHasher("sha256");
+  for await (const chunk of Bun.file(path).stream()) {
+    hasher.update(chunk);
+  }
+  return hasher.digest("hex");
 }
