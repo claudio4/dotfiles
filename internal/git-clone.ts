@@ -129,6 +129,17 @@ async function getCurrentBranch(repoPath: string): Promise<string | null> {
 }
 
 /**
+ * Best-effort check whether a version string is a commit SHA rather than a
+ * branch/tag name. `git clone --branch` only resolves the latter, so SHAs
+ * need a fetch + checkout after cloning instead. (A branch/tag composed
+ * solely of 7-40 hex chars would misclassify, but fetch + checkout still
+ * lands on the right content, just detached.)
+ */
+function isCommitSha(version: string): boolean {
+  return /^[0-9a-f]{7,40}$/i.test(version);
+}
+
+/**
  * Idempotently clone a git repository
  */
 export async function gitClone(options: GitCloneOptions): Promise<GitCloneResult> {
@@ -153,8 +164,10 @@ export async function gitClone(options: GitCloneOptions): Promise<GitCloneResult
     }
 
     // If a specific version is provided and we're doing a shallow clone,
-    // we can use --branch to clone only that branch/tag
-    if (version && shallow) {
+    // we can use --branch to clone only that branch/tag. This does not work
+    // for commit SHAs, which are fetched and checked out below instead.
+    const versionIsSha = version !== undefined && isCommitSha(version);
+    if (version && shallow && !versionIsSha) {
       cloneArgs.push("--branch", version);
     }
 
@@ -168,9 +181,16 @@ export async function gitClone(options: GitCloneOptions): Promise<GitCloneResult
     result.created = true;
     result.changed = true;
 
-    // If version is specified and we didn't use --branch (non-shallow clone),
-    // checkout the specific version
-    if (version && !shallow) {
+    // Checkout the requested version unless --branch already placed us on it.
+    if (version && (versionIsSha || !shallow)) {
+      if (versionIsSha && shallow) {
+        // A shallow default-branch clone cannot resolve an arbitrary SHA on
+        // its own fetch just that commit, then detach at it.
+        const fetchResult = await runGit(["fetch", "--quiet", "--depth", "1", "origin", version], destination);
+        if (!fetchResult.success) {
+          throw new Error(`Failed to fetch commit '${version}': ${fetchResult.stderr || fetchResult.stdout}`);
+        }
+      }
       const checkoutResult = await runGit(["checkout", "--quiet", version], destination);
       if (!checkoutResult.success) {
         throw new Error(`Failed to checkout version '${version}': ${checkoutResult.stderr || checkoutResult.stdout}`);
