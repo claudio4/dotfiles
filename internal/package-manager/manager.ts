@@ -29,7 +29,7 @@ export interface PackageManager {
    * already present or if the definition contains no configuration for
    * this manager type.
    */
-  addRepository(definition: RepositoryDefinition): Promise<AddRepositoryResult>;
+  addRepository(definition: RepositoryDefinition, priority?: number): Promise<AddRepositoryResult>;
 }
 
 /**
@@ -112,7 +112,7 @@ export class PackageManagerError extends Error {
 
   constructor(message: string, context: { stdout?: string; stderr?: string } = {}) {
     super(message);
-    this.name = "InstallError";
+    this.name = "PackageManagerError";
     this.stdout = context.stdout ?? "";
     this.stderr = context.stderr ?? "";
   }
@@ -149,7 +149,8 @@ abstract class BasePackageManager implements PackageManager {
     if (this.needsSudo && !hasRootprivileges()) {
       return sudo(cmd, { timeout: 300000 }); // timeout of 5 mins
     }
-    let proc = spawn(cmd, {
+    const proc = spawn(cmd, {
+      stdout: "pipe",
       stderr: "pipe",
       env: process.env,
     });
@@ -160,7 +161,7 @@ abstract class BasePackageManager implements PackageManager {
     };
   }
 
-  async install(packages: PackageDefinition[]): Promise<void> {
+  async install(packages: PackageDefinition[], _priority?: number): Promise<void> {
     if (packages.length === 0) return;
 
     if (this.needsRefresh && !this.hasRerefreshed) {
@@ -197,7 +198,7 @@ abstract class BasePackageManager implements PackageManager {
    * Default implementation: no repository support.
    * Managers that support adding repositories override this method.
    */
-  async addRepository(_definition: RepositoryDefinition): Promise<AddRepositoryResult> {
+  async addRepository(_definition: RepositoryDefinition, _priority?: number): Promise<AddRepositoryResult> {
     return {
       supported: false,
       changed: false,
@@ -417,11 +418,17 @@ export function getSystemPackageManager(): PackageManager {
   throw new Error("No supported package manager found.");
 }
 /**
- * A task in the priority queue
+ * A task in the priority queue.
+ * Install/refresh tasks carry `packages`/`refresh`; repository tasks carry
+ * `repository` (with `packages` empty) and are processed in the same order.
  */
 interface QueuedTask {
   packages: string[];
   refresh?: boolean;
+  repository?: {
+    definition: RepositoryDefinition;
+    setResult: (result: AddRepositoryResult) => void;
+  };
   priority: number;
   resolve: () => void;
   reject: (error: Error) => void;
@@ -437,10 +444,17 @@ interface InflightInstall {
 
 /**
  * Wraps a PackageManager to add:
- *  Priority-based queuing (higher priority tasks are processed first)
+ *  Priority-based queuing (higher priority tasks are processed first,
+ *  see {@link InstallPriority}: BACKGROUND (-100) < NORMAL (0) < REQUIRED (100) < BLOCKING (500))
  *  Deduplication (same package requested multiple times uses the same installation)
  *  Caching (already installed packages are not reinstalled)
  *  Priority updates (if a package is inflight and requested with higher priority, its priority is updated)
+ *
+ * Queueing rules:
+ * - `install()` batches are processed sequentially, highest priority first.
+ * - `refresh()` is deduplicated: concurrent callers share one refresh promise.
+ * - `addRepository()` is enqueued as an ordered task in the same queue, so
+ *   repository files are never half-written while an install/refresh runs.
  */
 export class CachedPackageManager implements PackageManager {
   // Tracks packages successfully installed in this session
@@ -458,9 +472,34 @@ export class CachedPackageManager implements PackageManager {
 
   constructor(private readonly _delegate: PackageManager) {}
 
-  addRepository(definition: RepositoryDefinition): Promise<AddRepositoryResult> {
-    // this operation does not need caching nor queing so we ask the delegate directly.
-    return this._delegate.addRepository(definition);
+  async addRepository(
+    definition: RepositoryDefinition,
+    priority: number = InstallPriority.NORMAL,
+  ): Promise<AddRepositoryResult> {
+    let result!: AddRepositoryResult;
+    const task: Partial<QueuedTask> = {
+      packages: [],
+      priority,
+      repository: {
+        definition,
+        setResult: (r) => {
+          result = r;
+        },
+      },
+    };
+
+    await new Promise<void>((resolve, reject) => {
+      task.resolve = resolve;
+      task.reject = reject;
+
+      this._insertAtPriority(task as QueuedTask);
+
+      setImmediate(() => {
+        markAsErrorHandled(this._processQueue());
+      });
+    });
+
+    return result;
   }
 
   get type(): ManagerType {
@@ -522,7 +561,9 @@ export class CachedPackageManager implements PackageManager {
         this._insertAtPriority(task as QueuedTask);
 
         // Untie the qeue processing to this task.
-        setImmediate(() => this._processQueue());
+        setImmediate(() => {
+          markAsErrorHandled(this._processQueue());
+        });
       });
 
       const inflightEntry: InflightInstall = {
@@ -577,12 +618,20 @@ export class CachedPackageManager implements PackageManager {
       const task = this._queue.shift()!;
 
       try {
+        if (task.repository) {
+          const result = await this._delegate.addRepository(task.repository.definition);
+          task.repository.setResult(result);
+        }
+
         if (task.refresh) {
           await this._delegate.refresh();
           this._refreshTask = undefined;
         }
 
-        await this._delegate.install(task.packages);
+        // Refresh-only tasks carry no packages; skip the extra delegate call.
+        if (task.packages.length > 0) {
+          await this._delegate.install(task.packages);
+        }
 
         // Mark as installed
         task.packages.forEach((name) => {
@@ -612,7 +661,7 @@ export class CachedPackageManager implements PackageManager {
    */
   async refresh(priority: number = 0): Promise<void> {
     if (this._refreshTask) {
-      if (this._refreshTask.task.priority > priority) {
+      if (priority > this._refreshTask.task.priority) {
         this._refreshTask.task.priority = priority;
         this._resortQueue();
       }
@@ -631,9 +680,13 @@ export class CachedPackageManager implements PackageManager {
         task.reject = reject;
         task.resolve = resolve;
         this._insertAtPriority(task as QueuedTask);
-        setImmediate(() => this._processQueue());
+        setImmediate(() => {
+          markAsErrorHandled(this._processQueue());
+        });
       }),
       task: task as QueuedTask,
     };
+
+    return this._refreshTask.promise;
   }
 }

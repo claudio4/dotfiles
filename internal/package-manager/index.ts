@@ -32,8 +32,8 @@ export function refresh(priority: number = 0): Promise<void> {
  * Adds a third-party repository to the default package manager.
  * The default package manager is initially the system package manager but can be overridden.
  */
-export function addRepository(definition: RepositoryDefinition): Promise<AddRepositoryResult> {
-  return defaultPkgManager.addRepository(definition);
+export function addRepository(definition: RepositoryDefinition, priority?: number): Promise<AddRepositoryResult> {
+  return defaultPkgManager.addRepository(definition, priority);
 }
 
 /**
@@ -59,8 +59,11 @@ export function refreshWithSystemPackageManager(priority: number = 0): Promise<v
  * Returns true if the repository was newly added, false if already present or
  * if the definition has no configuration for the active manager type.
  */
-export function addRepositoryToSystemPackageManager(definition: RepositoryDefinition): Promise<AddRepositoryResult> {
-  return systemPkgManager.addRepository(definition);
+export function addRepositoryToSystemPackageManager(
+  definition: RepositoryDefinition,
+  priority?: number,
+): Promise<AddRepositoryResult> {
+  return systemPkgManager.addRepository(definition, priority);
 }
 
 /**

@@ -57,8 +57,8 @@ class HomebrewTask extends BaseTask {
       refresh(priority?: number) {
         return lockingPromise.then(() => pm.refresh(priority));
       },
-      addRepository(definition) {
-        return lockingPromise.then(() => pm.addRepository(definition));
+      addRepository(definition, priority?: number) {
+        return lockingPromise.then(() => pm.addRepository(definition, priority));
       },
     };
 
@@ -122,10 +122,10 @@ class HomebrewTask extends BaseTask {
 
   // Add a tap using homebrew
   // Using this method makes you a dependant of the Homebrew task
-  async addRepository(definition: RepositoryDefinition): Promise<AddRepositoryResult> {
+  async addRepository(definition: RepositoryDefinition, priority?: number): Promise<AddRepositoryResult> {
     await this.run();
     if (!this.pm) throw new TaskError(this.id, new Error("Package manager not initialized"));
-    return this.pm.addRepository(definition);
+    return this.pm.addRepository(definition, priority);
   }
 }
 
