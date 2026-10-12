@@ -43,6 +43,14 @@ let defaultPassword: string | undefined;
 // Module must be explicitly enabled before use
 let isModuleEnabled = false;
 
+/**
+ * Runs a command with privilege escalation.
+ *
+ * Prefer the array form whenever any part of the command is not a constant:
+ * array elements are shell-quoted, while the string form is embedded verbatim
+ * in `sh -c` (so ``sudo(`ls ${userInput}`)`` would inject). The string form is
+ * only for constant shell fragments.
+ */
 export async function sudo(command: string | string[], options: BecomeOptions = {}): Promise<BecomeResult> {
   if (!isModuleEnabled) {
     throw new BecomeError("sudo module must be enabled before use. Call enable() first.");
@@ -69,7 +77,7 @@ export async function check(method: BecomeMethod = "sudo"): Promise<boolean> {
   if (!isModuleEnabled) return false;
 
   try {
-    const result = await sudo("true", { method, timeout: 1000 });
+    const result = await sudo(["true"], { method, timeout: 1000 });
     return result.success;
   } catch {
     return false;
