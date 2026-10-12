@@ -6,13 +6,22 @@ import { getConfigHome } from "internal/user";
 import { markAsErrorHandled } from "internal/utils";
 import { join } from "path";
 
+/**
+ * Ensures git is installed, via the system package manager. Git is never
+ * brewed: Homebrew itself needs git first, so the system manager is always
+ */
+export async function ensureGit(priority: number = InstallPriority.BLOCKING): Promise<void> {
+  if (commandExists("git")) return;
+  await installWithSystemPackageManager(["git"], priority);
+}
+
 class GitTask extends BaseTask {
   override id = "git";
   override async _execute(): Promise<void> {
     let installPromise;
     if (!commandExists("git")) {
-      // here it isn't blockign anything, but in most places it is.
-      installPromise = installWithSystemPackageManager(["git"], InstallPriority.BLOCKING);
+      // we dounble check but this way we are consitent with other tasks
+      installPromise = ensureGit();
       markAsErrorHandled(installPromise);
     }
 

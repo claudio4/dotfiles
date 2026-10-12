@@ -1,11 +1,11 @@
 import { addToCurrentPATH, commandExists, spawn } from "internal/cmd";
+import { ensureGit } from "tasks/git/git";
 import { mkdir } from "internal/fs";
 import { gitClone } from "internal/git-clone";
-import { installWithSystemPackageManager, overrideDefaultPackageManager } from "internal/package-manager";
+import { overrideDefaultPackageManager } from "internal/package-manager";
 import {
   BrewManager,
   CachedPackageManager,
-  InstallPriority,
   type AddRepositoryResult,
   type PackageDefinition,
   type PackageManager,
@@ -77,7 +77,7 @@ class HomebrewTask extends BaseTask {
 
     if (!commandExists("git")) {
       this.setMessage("Install git");
-      await installWithSystemPackageManager(["git"], InstallPriority.BLOCKING);
+      await ensureGit();
     }
 
     this.setMessage("Clone repository");

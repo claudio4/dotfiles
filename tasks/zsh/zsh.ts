@@ -1,4 +1,5 @@
 import { commandExists, which } from "internal/cmd";
+import { ensureGit } from "tasks/git/git";
 import { copy, mkdir, touch } from "internal/fs";
 import { gitClone } from "internal/git-clone";
 import { InstallPriority, installWithSystemPackageManager } from "internal/package-manager";
@@ -23,7 +24,7 @@ class ZshTask extends BaseTask {
 
     if (!commandExists("git")) {
       this.setMessage("Install git");
-      await installWithSystemPackageManager(["git"], InstallPriority.BLOCKING);
+      await ensureGit();
     }
 
     const omzDir = join(getDataHome(), "oh-my-zsh");

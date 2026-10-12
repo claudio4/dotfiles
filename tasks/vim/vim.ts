@@ -1,4 +1,5 @@
 import { commandExists } from "internal/cmd";
+import { ensureGit } from "tasks/git/git";
 import { copy } from "internal/fs";
 import { gitClone } from "internal/git-clone";
 import type { downloadFile } from "internal/net";
@@ -27,8 +28,8 @@ class VimTask extends BaseTask {
     await copy(join(import.meta.dir, "osc52.vim"), join(pluginFolder, "osc52.vim"));
 
     if (!commandExists("git")) {
-      this.setMessage("install git");
-      await install(["git"], InstallPriority.BLOCKING);
+      this.setMessage("Install git");
+      await ensureGit();
     }
 
     const vimPoliglotPromise = gitClone({

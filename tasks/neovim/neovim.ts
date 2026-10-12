@@ -1,7 +1,8 @@
 import { commandExists } from "internal/cmd";
+import { ensureGit } from "tasks/git/git";
 import { mkdir } from "internal/fs";
 import { gitClone } from "internal/git-clone";
-import { install, InstallPriority, installWithSystemPackageManager } from "internal/package-manager";
+import { install, InstallPriority } from "internal/package-manager";
 import { BaseTask } from "internal/task";
 import { getConfigHome } from "internal/user";
 import { markAsErrorHandled } from "internal/utils";
@@ -16,9 +17,9 @@ class NeovimTask extends BaseTask {
       markAsErrorHandled(installPromise);
     }
     await mkdir(getConfigHome());
-    this.setMessage("install git");
+    this.setMessage("Install git");
     if (!commandExists("git")) {
-      await installWithSystemPackageManager(["git"]);
+      await ensureGit(InstallPriority.NORMAL);
     }
     this.setMessage("Clone nvim config");
     await gitClone({
