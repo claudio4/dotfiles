@@ -242,8 +242,9 @@ export async function gitClone(options: GitCloneOptions): Promise<GitCloneResult
           // Get commit before pull
           const commitBefore = await getCurrentCommit(destination);
 
-          // Pull latest changes
-          const pullResult = await runGit(["pull", "--quiet", "origin", version], destination);
+          // Fast-forward only: never create surprise merges on divergence,
+          // and follow the branch's upstream instead of assuming `origin`.
+          const pullResult = await runGit(["pull", "--quiet", "--ff-only"], destination);
           if (!pullResult.success) {
             throw new Error(`Failed to pull branch '${version}': ${pullResult.stderr || pullResult.stdout}`);
           }
@@ -275,7 +276,7 @@ export async function gitClone(options: GitCloneOptions): Promise<GitCloneResult
           const commitBeforePull = commitAfter;
 
           // Pull latest changes after checkout
-          const pullResult = await runGit(["pull", "--quiet", "origin", version], destination);
+          const pullResult = await runGit(["pull", "--quiet", "--ff-only"], destination);
           if (!pullResult.success) {
             throw new Error(`Failed to pull branch '${version}': ${pullResult.stderr || pullResult.stdout}`);
           }
@@ -310,7 +311,7 @@ export async function gitClone(options: GitCloneOptions): Promise<GitCloneResult
     if (currentBranch) {
       const commitBefore = await getCurrentCommit(destination);
 
-      const pullResult = await runGit(["pull", "--quiet", "origin", currentBranch], destination);
+      const pullResult = await runGit(["pull", "--quiet", "--ff-only"], destination);
       if (!pullResult.success) {
         throw new Error(`Failed to pull current branch: ${pullResult.stderr || pullResult.stdout}`);
       }
