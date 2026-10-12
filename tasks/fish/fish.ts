@@ -27,7 +27,7 @@ class FishTask extends BaseTask {
     await copy(taskFilesDir, fishConfigDir, {
       // .cond. files are only to be copied if conditions are met.
       // we copy fish_plugins later because we need to know if it has changed
-      ignore: [".cond.", "fish_plugins"],
+      ignore: ["*.cond.*", "fish_plugins"],
     });
 
     this.setMessage("Copy conditional config");

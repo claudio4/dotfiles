@@ -1,11 +1,11 @@
-import { cp, exists, lstat, readdir, readFile, readlink, rm, symlink, writeFile } from "fs/promises";
+import { cp, exists, lstat, open, readdir, readFile, readlink, rm, symlink } from "fs/promises";
 import { mkdir as fsMkdir } from "fs/promises";
 import { stat } from "fs/promises";
 import { chown as fsChown } from "fs/promises";
 import { sudo, isEnabled as isSudoEnabled } from "internal/sudo";
 import { resolveGroupId, resolveUserId } from "./user";
 import { isUnixLike } from "./utils";
-import { dirname, join, resolve } from "path";
+import { dirname, basename, join, resolve } from "path";
 
 export interface CopyOptions {
   /**
@@ -35,8 +35,9 @@ export interface CopyOptions {
   /**
    * Pattern(s) to ignore when copying directories.
    * Files or directories matching this pattern will be skipped.
-   * Can be a string (exact match), RegExp, or an array of either.
-   * The pattern is matched against the full path of each file/directory being copied.
+   * Can be a glob string (matched against each entry's basename,
+   * e.g. "*.cond.*" or "fish_plugins"), a RegExp (tested against the full
+   * path), or an array of either.
    * Note: When using sudo fallback, this option is not supported.
    */
   ignore?: string | RegExp | Array<string | RegExp>;
@@ -160,23 +161,27 @@ export async function copy(source: string, destination: string, options: CopyOpt
 
 /**
  * Creates a filter function for use with fs.cp based on ignore patterns
- * Returns true to include the file, false to exclude it
+ * Returns true to include the file, false to exclude it.
+ *
+ * String patterns are glob-matched against each entry's basename
+ * (e.g. "*.cond.*" or "fish_plugins"); RegExp patterns test the full path.
  */
 function createFilterFunction(ignore: string | RegExp | Array<string | RegExp>): (src: string) => boolean {
   const patterns = Array.isArray(ignore) ? ignore : [ignore];
+  const globs = patterns.filter((p): p is string => typeof p === "string").map((p) => new Bun.Glob(p));
+  const regexps = patterns.filter((p): p is RegExp => p instanceof RegExp);
 
   return (src: string) => {
-    for (const pattern of patterns) {
-      if (typeof pattern === "string") {
-        // For string patterns, check if the path includes the pattern
-        if (src.includes(pattern)) {
-          return false;
-        }
-      } else if (pattern instanceof RegExp) {
-        // For RegExp patterns, test against the full path
-        if (pattern.test(src)) {
-          return false;
-        }
+    const name = basename(src);
+    for (const glob of globs) {
+      if (glob.match(name)) {
+        return false;
+      }
+    }
+    for (const regexp of regexps) {
+      // For RegExp patterns, test against the full path
+      if (regexp.test(src)) {
+        return false;
       }
     }
     // Include the file if no patterns matched
@@ -369,8 +374,8 @@ export async function ensureLine(
 
   const content = await file.text();
   const lineEnding = detectLineEnding(content);
-  const lines = content.split(/\r?\n/);
-  const inputLines = line.split(/\r?\n/);
+  const lines = splitLines(content);
+  const inputLines = splitLines(line);
 
   // check if lines were already present
   if (containsConsecutiveSequence(lines, inputLines)) {
@@ -415,6 +420,17 @@ export async function ensureLine(
   result.changed = true;
 
   return result;
+}
+
+/**
+ * Splits text into lines, dropping empty lies last line.
+ */
+function splitLines(text: string): string[] {
+  const lines = text.split(/\r?\n/);
+  if (lines[lines.length - 1] === "") {
+    lines.pop();
+  }
+  return lines;
 }
 
 /**
@@ -855,14 +871,19 @@ async function setOwnershipWithCommand(path: string, ownerSpec: string): Promise
  * @returns A promise that resolves to true if the file needed to be created, false otherwise.
  */
 export async function touch(path: string, createParentDir: boolean = true): Promise<boolean> {
-  if (await exists(path)) {
-    return false;
-  }
-
   if (createParentDir) {
     await fsMkdir(dirname(path), { recursive: true });
   }
 
-  await writeFile(path, "");
-  return true;
+  // O_CREAT|O_EXCL: atomic create that fails when the path already exists.
+  try {
+    const handle = await open(path, "wx");
+    await handle.close();
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "EEXIST") {
+      return false;
+    }
+    throw error;
+  }
 }
