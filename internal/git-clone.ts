@@ -1,4 +1,4 @@
-import { spawn } from "bun";
+import { spawn as cmdSpawn } from "internal/cmd";
 import { exists, readdir, rm, stat } from "fs/promises";
 
 export interface GitCloneOptions {
@@ -69,22 +69,16 @@ export interface GitCloneResult {
  */
 async function runGit(args: string[], cwd?: string): Promise<{ success: boolean; stdout: string; stderr: string }> {
   try {
-    const proc = spawn({
-      cmd: ["git", ...args],
+    const result = await cmdSpawn(["git", ...args], {
       cwd,
-      stdout: "pipe",
-      stderr: "pipe",
       stdin: "ignore",
+      throwOnError: false,
     });
 
-    const output = await new Response(proc.stdout).text();
-    const errorOutput = await new Response(proc.stderr).text();
-    const exitCode = await proc.exited;
-
     return {
-      success: exitCode === 0,
-      stdout: output.trim(),
-      stderr: errorOutput.trim(),
+      success: result.exitCode === 0,
+      stdout: result.stdout.trim(),
+      stderr: result.stderr.trim(),
     };
   } catch (error) {
     // Spawn-level failure (missing binary, bad cwd, …): report instead of
