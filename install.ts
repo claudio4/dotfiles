@@ -347,6 +347,11 @@ function promptPassword(message: string): Promise<string> {
 async function main(): Promise<void> {
   const config = parseCliConfig();
 
+  // The password is now held in config only: drop it from the environment so
+  // spawned children (which all inherit process.env) and /proc readers can't
+  // see it.
+  delete process.env.DOTFILES_SUDO_PASSWORD;
+
   // Handle help and version
   if (config.showHelp) {
     showHelp();
