@@ -59,12 +59,11 @@ function parseCliConfig(): CLIConfig {
   const envdisabledTasks =
     process.env.DOTFILES_DISABLE_TASKS?.split(",").map((t) => t.trim()).filter((t) => t.length > 0) || [];
 
-  // Determine profile name
   let profileName: string | null = null;
-  if (positionals.length > 0) {
-    profileName = positionals[0]!;
-  } else if (values.profile) {
+  if (values.profile) {
     profileName = values.profile;
+  } else if (positionals.length > 0) {
+    profileName = positionals[0]!;
   } else if (envProfile) {
     profileName = envProfile;
   }
