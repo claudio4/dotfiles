@@ -2,7 +2,7 @@ import { $ } from "bun";
 import { commandExists, commandOrTaskRegistered } from "internal/cmd";
 import { copy, mkdir, touch } from "internal/fs";
 import { InstallPriority, installWithSystemPackageManager } from "internal/package-manager";
-import { BaseTask, TaskStatus } from "internal/task";
+import { BaseTask } from "internal/task";
 import { renderTemplateToFile } from "internal/template";
 import { getConfigHome, getHome } from "internal/user";
 import { isWSL, markAsErrorHandled } from "internal/utils";
@@ -19,8 +19,7 @@ class WSLTask extends BaseTask {
   };
   override async _execute(): Promise<void> {
     if (!isWSL() && this.options.runOnlyInWSL) {
-      this.updateStatus(TaskStatus.Skipped, "Not in a WSL system");
-      return;
+      this.skip("Not in a WSL system");
     }
 
     let socatPromise;

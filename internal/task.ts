@@ -297,11 +297,15 @@ export abstract class BaseTask implements Task {
   }
 
   /**
-   * Mark this task as skipped with a reason
+   * Skips this task, immediately cutting the running flow by throwing
+   * TaskSkippedError (which run() converts into Skipped status with the
+   * reason attached). Declared `never` so code after the call is unreachable
+   * and a forgotten reason becomes a compile-time reminder instead of a
+   * silent Completed.
    */
-  protected skip(reason: SkipReason): void {
-    this._skipReason = reason;
-    this.updateStatus(TaskStatus.Skipped);
+  protected skip(reason: string | SkipReason): never {
+    const skipReason: SkipReason = typeof reason === "string" ? { type: "explicit", reason } : reason;
+    throw new TaskSkippedError(this.id, skipReason);
   }
 
   /**
@@ -351,7 +355,11 @@ export abstract class BaseTask implements Task {
     try {
       this.updateStatus(TaskStatus.Running);
       await this._execute();
-      this.updateStatus(TaskStatus.Completed);
+      // _execute may have set a terminal state itself (e.g. Skipped); only
+      // mark Completed when still Running so that state isn't paved over.
+      if (this._status === TaskStatus.Running) {
+        this.updateStatus(TaskStatus.Completed);
+      }
     } catch (err) {
       if (err instanceof TaskSkippedError) {
         // Task was explicitly skipped
