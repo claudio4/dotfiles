@@ -56,7 +56,8 @@ function parseCliConfig(): CLIConfig {
   const envEnableSudo = process.env.DOTFILES_ENABLE_SUDO === "1" || process.env.DOTFILES_ENABLE_SUDO === "true";
   const envDisablePackageManager =
     process.env.DOTFILES_DISABLE_PACKAGE_MANAGER === "1" || process.env.DOTFILES_DISABLE_PACKAGE_MANAGER === "true";
-  const envdisabledTasks = process.env.DOTFILES_DISABLE_TASKS?.split(",").map((t) => t.trim()) || [];
+  const envdisabledTasks =
+    process.env.DOTFILES_DISABLE_TASKS?.split(",").map((t) => t.trim()).filter((t) => t.length > 0) || [];
 
   // Determine profile name
   let profileName: string | null = null;
@@ -195,7 +196,7 @@ OPTIONS:
   -s, --sudo                 Enable sudo/privilege escalation
   -S, --sudo-password <PASS> Provide sudo password (also enables sudo)
   --disable-package-manager  Disable system package manager
-  -i, --ignore <TASK>        Ignore specific task(s) - can be used multiple times
+  -d, --disable <TASK>        Disable specific task(s) - can be used multiple times
   -P, --profile-option <OPT> Pass option to profile (format: key=value)
   -T, --task-option <OPT>    Pass option to task (format: taskId.key=value)
   -h, --help                 Show this help message
@@ -227,12 +228,20 @@ function applyConfiguration(profile: Profile<any>, config: CLIConfig): void {
   }
 
   for (const t of config.disableTasks) {
-    profile.tasks.get(t)?.disable();
+    const task = profile.tasks.get(t);
+    if (!task) {
+      console.warn(`Warning: --disable target "${t}" is not a task in profile "${profile.name}", ignoring.`);
+      continue;
+    }
+    task.disable();
   }
 
   for (const [id, options] of config.taskOptions) {
     const task = profile.tasks.get(id);
-    if (!task) continue;
+    if (!task) {
+      console.warn(`Warning: --task-option target "${id}" is not a task in profile "${profile.name}", ignoring.`);
+      continue;
+    }
 
     task.options = { ...task.options, ...options };
   }
@@ -295,27 +304,28 @@ async function main(): Promise<void> {
     process.exit(0);
   }
 
-  // Determine which profile to use
+  // Determine which profile to use and load it exactly once
   let profileName = config.profileName;
-  if (!profileName) {
+  let isDefaultProfile = false;
+  if (profileName === null) {
     profileName = getDefaultProfileName();
-    const profile = await loadProfile(profileName);
-    if (!profile) {
+    isDefaultProfile = true;
+  }
+
+  // Load the profile
+  const profile = await loadProfile(profileName);
+  if (!profile) {
+    if (isDefaultProfile) {
       console.error(`No profile specified and default profile not found: ${profileName}.ts`);
       console.error();
       console.error(`Hint: Create a profile at profiles/${profileName}.ts for automatic selection.`);
       console.error(`      Or specify a profile explicitly with: bun install.ts --profile <name>`);
       console.error();
       console.error(`Run 'bun install.ts --help' for more information.`);
-      process.exit(1);
+    } else {
+      console.error(`Profile not found: ${profileName}.ts`);
+      console.error(`Profiles directory: profiles/`);
     }
-  }
-
-  // Load the profile
-  const profile = await loadProfile(profileName);
-  if (!profile) {
-    console.error(`Profile not found: ${profileName}.ts`);
-    console.error(`Profiles directory: profiles/`);
     process.exit(1);
   }
 
