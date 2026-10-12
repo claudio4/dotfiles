@@ -320,7 +320,13 @@ export abstract class BaseTask implements Task {
    * Notify listeners of status change
    */
   private notifyStatusChange(): void {
-    this.statusListeners.forEach((listener) => listener(this.getInfo()));
+    for (const listener of this.statusListeners) {
+      try {
+        listener(this.getInfo());
+      } catch (err) {
+        console.error(`Error in status listener for task "${this.id}":`, err);
+      }
+    }
   }
 
   /**
