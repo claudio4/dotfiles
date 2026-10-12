@@ -84,20 +84,6 @@ export interface BrewRepositoryConfig {
   tap: string;
 }
 
-/**
- * Describes how to add a third-party repository to various package managers.
- * Only the fields relevant to the detected package manager are used; the rest
- * are silently ignored.
- */
-export interface RepositoryDefinition {
-  /** Unique name for the repository (used for file naming and idempotency) */
-  name: string;
-  apt?: AptRepositoryConfig;
-  dnf?: RpmRepositoryConfig;
-  zypper?: RpmRepositoryConfig;
-  brew?: BrewRepositoryConfig;
-}
-
 export interface AddRepositoryResult {
   // Whether the underlying package manager supports adding the repository
   supported: boolean;
@@ -135,7 +121,7 @@ abstract class BasePackageManager implements PackageManager {
   protected abstract readonly needsSudo: boolean;
   protected abstract readonly needsRefresh: boolean;
 
-  protected hasRerefreshed: boolean = false;
+  protected hasRefreshed: boolean = false;
 
   /**
    * Helper to resolve the specific package name from the definition
@@ -164,7 +150,7 @@ abstract class BasePackageManager implements PackageManager {
   async install(packages: PackageDefinition[], _priority?: number): Promise<void> {
     if (packages.length === 0) return;
 
-    if (this.needsRefresh && !this.hasRerefreshed) {
+    if (this.needsRefresh && !this.hasRefreshed) {
       await this.refresh();
     }
 
@@ -191,7 +177,7 @@ abstract class BasePackageManager implements PackageManager {
         stderr: result.stderr,
       });
     }
-    this.hasRerefreshed = true;
+    this.hasRefreshed = true;
   }
 
   /**
@@ -256,7 +242,7 @@ export class AptManager extends BasePackageManager {
     }
 
     // Force a refresh on the next install so the new repo is picked up
-    this.hasRerefreshed = false;
+    this.hasRefreshed = false;
 
     result.changed = true;
     return result;
@@ -344,7 +330,7 @@ export class ZypperManager extends BasePackageManager {
       });
     }
 
-    this.hasRerefreshed = true;
+    this.hasRefreshed = true;
     this.needsToAcceptGPGKeys = false;
   }
 }

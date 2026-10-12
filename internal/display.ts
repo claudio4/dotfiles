@@ -13,7 +13,6 @@ const ANSI = {
   MOVE_TO_TOP: "\x1b[H",
   CLEAR_LINE: "\x1b[2K",
   MOVE_UP: (lines: number) => `\x1b[${lines}A`,
-  MOVE_DOWN: (lines: number) => `\x1b[${lines}B`,
 
   // Colors
   RESET: "\x1b[0m",
@@ -24,8 +23,6 @@ const ANSI = {
   RED: "\x1b[31m",
   GREEN: "\x1b[32m",
   YELLOW: "\x1b[33m",
-  BLUE: "\x1b[34m",
-  MAGENTA: "\x1b[35m",
   CYAN: "\x1b[36m",
   WHITE: "\x1b[37m",
   GRAY: "\x1b[90m",
@@ -33,7 +30,6 @@ const ANSI = {
   // Background colors
   BG_RED: "\x1b[41m",
   BG_GREEN: "\x1b[42m",
-  BG_BLUE: "\x1b[44m",
 } as const;
 
 /**
