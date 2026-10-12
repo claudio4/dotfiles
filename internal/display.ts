@@ -196,9 +196,27 @@ export class ProfileDisplay {
   }
 
   /**
+   * Wrap text in an ANSI code when fancy output is enabled, or plain text otherwise.
+   */
+  private paint(code: string, text: string): string {
+    return this.options.fancy ? code + text + ANSI.RESET : text;
+  }
+
+  /**
    * Draw the current state to the terminal
    */
   private draw(): void {
+    if (!this.options.fancy) {
+      for (const line of this.drawHeader()) {
+        process.stdout.write(line + "\n");
+      }
+      process.stdout.write("\n");
+      for (const line of this.drawTasks()) {
+        process.stdout.write(line + "\n");
+      }
+      return;
+    }
+
     // Clear previous output
     if (this.linesDrawn > 0) {
       process.stdout.write(ANSI.MOVE_UP(this.linesDrawn));
@@ -249,11 +267,11 @@ export class ProfileDisplay {
       }
       lines.push(ANSI.CLEAR_LINE + ANSI.BOLD + ANSI.CYAN + "═".repeat(separatorWidth) + ANSI.RESET);
     } else {
-      lines.push(ANSI.CLEAR_LINE + `Profile: ${this.profile.name}`);
+      lines.push(`Profile: ${this.profile.name}`);
       if (this.profile.description) {
-        lines.push(ANSI.CLEAR_LINE + `  ${this.profile.description}`);
+        lines.push(`  ${this.profile.description}`);
       }
-      lines.push(ANSI.CLEAR_LINE + "-".repeat(separatorWidth));
+      lines.push("-".repeat(separatorWidth));
     }
 
     return lines;
@@ -286,7 +304,7 @@ export class ProfileDisplay {
    */
   private drawTask(info: TaskStatusInfo): string {
     const display = STATUS_DISPLAY[info.status];
-    let line = ANSI.CLEAR_LINE;
+    let line = this.options.fancy ? ANSI.CLEAR_LINE : "";
 
     if (this.options.fancy) {
       // Emoji and colored status
@@ -309,25 +327,25 @@ export class ProfileDisplay {
     if (info.startTime) {
       const endTime = info.endTime || Date.now();
       const duration = endTime - info.startTime;
-      line += ANSI.GRAY + ` (${this.formatDuration(duration)})` + ANSI.RESET;
+      line += this.paint(ANSI.GRAY, ` (${this.formatDuration(duration)})`);
     } else {
-      line += ANSI.GRAY + " (0ms)" + ANSI.RESET;
+      line += this.paint(ANSI.GRAY, " (0ms)");
     }
 
     // Message (if any)
     if (info.message) {
-      line += ANSI.DIM + ` - ${info.message}` + ANSI.RESET;
+      line += this.paint(ANSI.DIM, ` - ${info.message}`);
     }
 
     // Skip reason (if applicable)
     if (info.skipReason) {
-      line += ANSI.YELLOW + ` - ${this.formatSkipReason(info.skipReason)}` + ANSI.RESET;
+      line += this.paint(ANSI.YELLOW, ` - ${this.formatSkipReason(info.skipReason)}`);
     }
 
     // Error (if applicable)
     if (info.error) {
       const errorMsg = info.error.message.split("\n")[0]; // First line only
-      line += ANSI.RED + ` - ${errorMsg}` + ANSI.RESET;
+      line += this.paint(ANSI.RED, ` - ${errorMsg}`);
     }
 
     return line;
