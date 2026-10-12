@@ -1,5 +1,5 @@
 import { spawn } from "bun";
-import { exists } from "fs/promises";
+import { exists, readdir, rm, stat } from "fs/promises";
 
 export interface GitCloneOptions {
   /**
@@ -68,31 +68,43 @@ export interface GitCloneResult {
  * Run a git command silently (no output to console)
  */
 async function runGit(args: string[], cwd?: string): Promise<{ success: boolean; stdout: string; stderr: string }> {
-  const proc = spawn({
-    cmd: ["git", ...args],
-    cwd,
-    stdout: "pipe",
-    stderr: "pipe",
-    stdin: "ignore",
-  });
+  try {
+    const proc = spawn({
+      cmd: ["git", ...args],
+      cwd,
+      stdout: "pipe",
+      stderr: "pipe",
+      stdin: "ignore",
+    });
 
-  const output = await new Response(proc.stdout).text();
-  const errorOutput = await new Response(proc.stderr).text();
-  const exitCode = await proc.exited;
+    const output = await new Response(proc.stdout).text();
+    const errorOutput = await new Response(proc.stderr).text();
+    const exitCode = await proc.exited;
 
-  return {
-    success: exitCode === 0,
-    stdout: output.trim(),
-    stderr: errorOutput.trim(),
-  };
+    return {
+      success: exitCode === 0,
+      stdout: output.trim(),
+      stderr: errorOutput.trim(),
+    };
+  } catch (error) {
+    // Spawn-level failure (missing binary, bad cwd, …): report instead of
+    // letting a raw runtime error escape.
+    const message = error instanceof Error ? error.message : String(error);
+    return { success: false, stdout: "", stderr: message };
+  }
 }
 
 /**
  * Check if a directory is a git repository
  */
 async function isGitRepo(path: string): Promise<boolean> {
-  const pathExists = await exists(path);
-  if (!pathExists) {
+  try {
+    // Spawning git with a file (or missing) path as cwd fails at the OS
+    // level, so only directories are even candidates.
+    if (!(await stat(path)).isDirectory()) {
+      return false;
+    }
+  } catch {
     return false;
   }
 
@@ -140,6 +152,18 @@ function isCommitSha(version: string): boolean {
 }
 
 /**
+ * True when `path` is a directory containing no entries.
+ * Files, symlinks, and unreadable paths report false.
+ */
+async function isEmptyDirectory(path: string): Promise<boolean> {
+  try {
+    return (await readdir(path)).length === 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Idempotently clone a git repository
  */
 export async function gitClone(options: GitCloneOptions): Promise<GitCloneResult> {
@@ -156,6 +180,22 @@ export async function gitClone(options: GitCloneOptions): Promise<GitCloneResult
   const repoExists = await isGitRepo(destination);
 
   if (!repoExists) {
+    // The destination is missing, an empty directory, or something else
+    // entirely (user files, a stray file, …). Git only tolerates the first
+    // two, so guard the rest with a clear error instead of its cryptic
+    // "already exists and is not an empty directory".
+    if ((await exists(destination)) && !(await isEmptyDirectory(destination))) {
+      if (!force) {
+        throw new Error(
+          `Destination '${destination}' already exists and is not a git repository. ` +
+          `Remove it, move it aside, or re-run with the force option to overwrite it.`,
+        );
+      }
+      // Force means force: wipe whatever is there, user data included.
+      await rm(destination, { recursive: true, force: true });
+      result.forced = true;
+    }
+
     // Repository doesn't exist, clone it
     const cloneArgs = ["clone", "--quiet"];
 
