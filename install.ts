@@ -1,6 +1,5 @@
 #!/usr/bin/env bun
 import { parseArgs } from "util";
-import { createInterface } from "readline";
 import { hostname } from "os";
 import { join } from "path";
 import { existsSync } from "fs";
@@ -248,44 +247,99 @@ function applyConfiguration(profile: Profile<any>, config: CLIConfig): void {
 }
 
 /**
- * Prompt the user for a password without echoing it to the terminal
+ * Prompt for a password, masking each typed character with `*`.
  */
 function promptPassword(message: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const rl = createInterface({
-      input: process.stdin,
-      output: process.stderr,
-    });
+  return new Promise((resolve) => {
+    const stdin = process.stdin;
+    const stderr = process.stderr;
+    stderr.write(message);
 
-    // Suppress echo by overriding the internal write method
-    const originalWrite = (rl as any)._writeToOutput;
-    (rl as any)._writeToOutput = function (str: string) {
-      // Only print the prompt itself, not the typed characters
-      if (str === message) {
-        originalWrite.call(rl, str);
+    const chars: string[] = [];
+    // Navigation keys arrive as escape sequences (arrows: ESC [ A, …).
+    // Track introducer vs body so a lone ESC doesn't swallow the next key.
+    let inEscapeSequence = false;
+    let escapeIntroduced = false;
+    const isSequenceFinal = (char: string): boolean =>
+      char === "~" || (char >= "A" && char <= "Z") || (char >= "a" && char <= "z");
+
+    const cleanup = (): void => {
+      stdin.off("data", onData);
+      if (stdin.isTTY && typeof stdin.setRawMode === "function") {
+        stdin.setRawMode(false);
+      }
+      stdin.pause();
+    };
+
+    const eraseOne = (): void => {
+      if (chars.length > 0) {
+        chars.pop();
+        stderr.write("\b \b");
       }
     };
 
-    rl.question(message, (answer) => {
-      // Print newline since the user's Enter wasn't echoed
-      process.stderr.write("\n");
-      rl.close();
-      resolve(answer);
-    });
+    const onData = (chunk: Buffer): void => {
+      for (const char of chunk.toString("utf8")) {
+        // Inside an escape sequence: consume the introducer ([, O) and body,
+        // drop the final byte too so navigation never lands in the password.
+        // A lone ESC falls through so the following key still works.
+        if (inEscapeSequence) {
+          if (!escapeIntroduced && (char === "[" || char === "O")) {
+            escapeIntroduced = true;
+            continue;
+          }
+          if (escapeIntroduced) {
+            if (isSequenceFinal(char)) {
+              inEscapeSequence = false;
+              escapeIntroduced = false;
+            }
+            continue;
+          }
+          inEscapeSequence = false;
+        }
+        if (char === "\x1b") {
+          inEscapeSequence = true;
+        } else if (char === "\n" || char === "\r") {
+          cleanup();
+          stderr.write("\n");
+          resolve(chars.join(""));
+          return;
+        } else if (char === "\u0003") {
+          // Ctrl+C, matching the previous exit code
+          cleanup();
+          stderr.write("\n");
+          process.exit(130);
+        } else if (char === "\u0004") {
+          // Ctrl+D on an empty buffer submits (readline EOF parity)
+          if (chars.length === 0) {
+            cleanup();
+            stderr.write("\n");
+            resolve("");
+            return;
+          }
+        } else if (char === "\u007f" || char === "\b") {
+          eraseOne();
+        } else if (char === "\u0015") {
+          // Ctrl+U kills the whole line
+          while (chars.length > 0) {
+            eraseOne();
+          }
+        } else if (char >= " " || char === "\t") {
+          chars.push(char);
+          stderr.write("*");
+        }
+        // Other control characters are ignored.
+      }
+    };
 
-    rl.on("error", (err) => {
-      rl.close();
-      reject(err);
-    });
-
-    // Handle Ctrl+C
-    rl.on("SIGINT", () => {
-      process.stderr.write("\n");
-      rl.close();
-      process.exit(130);
-    });
+    if (stdin.isTTY && typeof stdin.setRawMode === "function") {
+      stdin.setRawMode(true);
+    }
+    stdin.resume();
+    stdin.on("data", onData);
   });
 }
+
 
 /**
  * Main CLI entry point
