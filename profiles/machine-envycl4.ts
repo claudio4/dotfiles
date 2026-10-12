@@ -1,5 +1,5 @@
 import { Profile } from "internal/profile";
-import { getDistroFamily } from "internal/utils";
+import { isDistro } from "internal/utils";
 import bash from "tasks/bash/bash";
 import basicTools from "tasks/basic-tools/basic-tools";
 import braveBrowser from "tasks/brave-browser/brave-browser";
@@ -24,7 +24,7 @@ const profile = new Profile({
 
 // Arch has all package I need in its repos and by using those we avoid having to compile
 //  some  homebrew packages.
-homebrew.options.shouldOverride = (await getDistroFamily()) !== "arch";
+homebrew.options.shouldOverride = !(await isDistro("arch"));
 
 // We use fish instead
 zsh.options.setDefaultShell = false;
