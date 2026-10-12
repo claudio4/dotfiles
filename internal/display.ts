@@ -130,17 +130,24 @@ export class ProfileDisplay {
     // Draw initial screen
     this.draw();
 
-    // Setup cleanup on exit
-    process.on("exit", () => this.cleanup());
-    process.on("SIGINT", () => {
-      this.cleanup();
-      process.exit(130);
-    });
+    // Setup cleanup on exit (removed again in cleanup(), so repeated
+    // start/finish cycles never stack duplicate listeners)
+    process.on("exit", this.handleExit);
+    process.on("SIGINT", this.handleSigint);
   }
 
   handleResize = () => {
     this.terminalWidth = process.stdout.columns || 80;
     if (this.isActive) this.scheduleDraw();
+  };
+
+  private handleExit = (): void => {
+    this.cleanup();
+  };
+
+  private handleSigint = (): void => {
+    this.cleanup();
+    process.exit(130);
   };
 
   /**
@@ -189,10 +196,12 @@ export class ProfileDisplay {
       process.stdout.write(ANSI.SHOW_CURSOR);
     }
     if (this.redrawTimer) {
-      clearTimeout(this.redrawTimer);
+      clearInterval(this.redrawTimer);
       this.redrawTimer = null;
     }
     process.stdout.off("resize", this.handleResize);
+    process.off("exit", this.handleExit);
+    process.off("SIGINT", this.handleSigint);
   }
 
   /**
