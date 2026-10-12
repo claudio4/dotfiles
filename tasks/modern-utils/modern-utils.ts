@@ -16,7 +16,7 @@ class ModernUtilsTask extends BaseTask {
       const debianPath = "/usr/bin/batcat";
 
       if (!(await Bun.file(debianPath).exists())) return;
-      sudo(["ln", "-s", debianPath, "/usr/bin/bat"]);
+      await sudo(["ln", "-s", debianPath, "/usr/bin/bat"]);
     }
   }
 }
