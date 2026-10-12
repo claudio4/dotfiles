@@ -8,7 +8,8 @@ import { Profile } from "./internal/profile";
 import { runProfileWithDisplay } from "./internal/display";
 import * as sudo from "./internal/sudo";
 import * as packageManager from "./internal/package-manager";
-import type { PackageManager } from "internal/package-manager/manager";
+import type { ManagerType, PackageManager } from "internal/package-manager/manager";
+import { getSystemPackageManager } from "internal/package-manager/manager";
 
 /**
  * CLI configuration parsed from arguments and environment variables
@@ -366,14 +367,24 @@ async function main(): Promise<void> {
     }
   }
 
-  const requestedPackages = new Set();
+  const requestedPackages = new Set<string>();
 
   // Configure package manager
   if (config.disablePackageManager) {
+    // Best-effort real manager type so per-manager package names resolve to
+    // the current platform in the manual-install listing; apt when undetectable.
+    let manualType: ManagerType = "apt";
+    try {
+      manualType = getSystemPackageManager().type;
+    } catch {
+      // No supported manager detected; keep the fallback.
+    }
     const manualPkgMngr: PackageManager = {
-      type: "apt",
+      type: manualType,
       install: function (packages) {
-        packages.map((p) => (typeof p === "string" ? p : p.default)).forEach((p) => requestedPackages.add(p));
+        for (const p of packages) {
+          requestedPackages.add(typeof p === "string" ? p : p[manualType] || p.default);
+        }
         return Promise.resolve();
       },
       refresh: function () {
