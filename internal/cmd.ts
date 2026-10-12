@@ -87,9 +87,13 @@ export async function spawn<const In extends Spawn.Writable = "ignore">(
     stderr: "pipe",
   });
 
+  // Is not really needed to do this because bun already consume the pipe's buffer internally, but I feel better doing this explicitly.
+  const stdoutPromise = proc.stdout.text();
+  const stderrPromise = proc.stderr.text();
+
   const exitCode = await proc.exited;
 
-  const [stdout, stderr] = await Promise.all([proc.stdout.text(), proc.stderr.text()]);
+  const [stdout, stderr] = await Promise.all([stdoutPromise, stderrPromise]);
 
   if (throwOnError && exitCode !== 0) {
     throw new SpawnError(
