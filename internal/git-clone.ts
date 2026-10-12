@@ -121,15 +121,29 @@ async function getCurrentCommit(repoPath: string): Promise<string | null> {
 }
 
 /**
- * Check if a version string refers to a branch in the remote repository
+ * Name of the remote to talk to: `origin` when present, otherwise the first
+ * configured remote, or null when the repo has no remotes at all.
+ */
+async function getDefaultRemote(repoPath: string): Promise<string | null> {
+  const result = await runGit(["remote"], repoPath);
+  if (!result.success) return null;
+  const remotes = result.stdout
+    .split("\n")
+    .map((r) => r.trim())
+    .filter((r) => r !== "");
+  if (remotes.length === 0) return null;
+  return remotes.includes("origin") ? "origin" : remotes[0]!;
+}
+
+/**
+ * Check if a version string refers to a branch in the remote repository.
  */
 async function isRemoteBranch(repoPath: string, version: string): Promise<boolean> {
-  // Fetch remote refs to ensure we have up-to-date information
-  await runGit(["fetch", "--quiet"], repoPath);
+  const remote = await getDefaultRemote(repoPath);
+  if (!remote) return false;
 
-  // Check if the version exists as a remote branch
-  const result = await runGit(["rev-parse", "--verify", `origin/${version}`], repoPath);
-  return result.success;
+  const result = await runGit(["ls-remote", "--quiet", "--heads", remote, version], repoPath);
+  return result.success && result.stdout !== "";
 }
 
 /**
