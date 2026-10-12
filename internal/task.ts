@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 /**
  * Represents the current state of a task
  */
@@ -48,6 +50,13 @@ export interface TaskStatusInfo {
  * Callback for task status changes
  */
 export type TaskStatusListener = (info: TaskStatusInfo) => void;
+
+/**
+ * The chain of tasks currently waiting on each other, innermost last.
+ * It is local to each internalRun execution and it propagates to depenencies calls.
+ * runDependency can reject circular waits with an error instead of hanging.
+ */
+const dependencyChain = new AsyncLocalStorage<Task[]>();
 
 /**
  * Error thrown when a task fails during execution.
@@ -360,7 +369,9 @@ export abstract class BaseTask implements Task {
 
     try {
       this.updateStatus(TaskStatus.Running);
-      await this._execute();
+      // Establish this task in the dependency chain so nested runDependency
+      // calls can detect circular waits (see runDependency).
+      await dependencyChain.run([...(dependencyChain.getStore() ?? []), this], () => this._execute());
       // _execute may have set a terminal state itself (e.g. Skipped); only
       // mark Completed when still Running so that state isn't paved over.
       if (this._status === TaskStatus.Running) {
@@ -412,6 +423,16 @@ export abstract class BaseTask implements Task {
         dependency: task.id,
       };
       throw new TaskSkippedError(this.id, reason);
+    }
+
+    const chain = dependencyChain.getStore() ?? [];
+    if (chain.includes(task)) {
+      const cycle = [...chain.map((t) => t.id), task.id].join(" -> ");
+      throw new TaskDependencyError(
+        this.id,
+        task.id,
+        new TaskError(task.id, `circular dependency detected: ${cycle}`),
+      );
     }
 
     try {
