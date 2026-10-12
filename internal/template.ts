@@ -7,9 +7,15 @@ import { mkdir } from "./fs";
  * Template syntax:
  * - `{%! code %}`: Logic block - executes arbitrary code (e.g., loops, conditionals)
  * - `{% expression %}`: Output block - evaluates expression and appends to output
+ *   (null/undefined render as empty, never the literal "undefined")
  * - Plain text: Appended to output as-is
  *
  * Logic blocks that are alone on a line (with only whitespace) will consume their line break.
+ *
+ * Security posture: templates compile to functions with full process
+ * privileges — treat template files as code and review them like code. Only
+ * ever render template paths selected by your own task code, never paths
+ * derived from user input. Context data passed as `$` is inert.
  *
  * @param template - Template string to compile
  * @returns Function that accepts context object `$` and returns rendered string
@@ -79,7 +85,7 @@ export function compileTemplate(template: string): (context: any) => string {
       previousTextPart = part;
     } else if (mode === "output") {
       // Output: append evaluated result
-      body += `out += (${part});\n`;
+      body += `out += (${part} ?? "");\n`;
     } else if (mode === "logic") {
       // Logic: execute raw code
       body += `${part}\n`;
