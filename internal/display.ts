@@ -21,7 +21,6 @@ const ANSI = {
   DIM: "\x1b[2m",
 
   // Foreground colors
-  BLACK: "\x1b[30m",
   RED: "\x1b[31m",
   GREEN: "\x1b[32m",
   YELLOW: "\x1b[33m",
@@ -34,7 +33,6 @@ const ANSI = {
   // Background colors
   BG_RED: "\x1b[41m",
   BG_GREEN: "\x1b[42m",
-  BG_YELLOW: "\x1b[43m",
   BG_BLUE: "\x1b[44m",
 } as const;
 
