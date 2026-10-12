@@ -358,6 +358,7 @@ export class ProfileDisplay {
         counts.failed++;
         failedTasks.push(info);
       } else if (info.status === "skipped") counts.skipped++;
+      else if (info.status === "disabled") counts.disabled++;
     }
 
     const lines: string[] = [];
@@ -388,10 +389,8 @@ export class ProfileDisplay {
       // Overall result
       if (counts.failed > 0) {
         lines.push(ANSI.BOLD + ANSI.BG_RED + ANSI.WHITE + "  ❌ PROFILE FAILED  " + ANSI.RESET);
-      } else if (counts.completed === counts.total) {
-        lines.push(ANSI.BOLD + ANSI.BG_GREEN + ANSI.WHITE + "  ✅ PROFILE COMPLETED SUCCESSFULLY  " + ANSI.RESET);
       } else {
-        lines.push(ANSI.BOLD + ANSI.BG_YELLOW + ANSI.BLACK + "  ⚠️  PROFILE COMPLETED WITH WARNINGS  " + ANSI.RESET);
+        lines.push(ANSI.BOLD + ANSI.BG_GREEN + ANSI.WHITE + "  ✅ PROFILE COMPLETED SUCCESSFULLY  " + ANSI.RESET);
       }
 
       lines.push(ANSI.BOLD + ANSI.CYAN + "═".repeat(divisorWidth) + ANSI.RESET);
@@ -414,10 +413,8 @@ export class ProfileDisplay {
 
       if (counts.failed > 0) {
         lines.push("PROFILE FAILED");
-      } else if (counts.completed === counts.total) {
-        lines.push("PROFILE COMPLETED SUCCESSFULLY");
       } else {
-        lines.push("PROFILE COMPLETED WITH WARNINGS");
+        lines.push("PROFILE COMPLETED SUCCESSFULLY");
       }
 
       lines.push("-".repeat(divisorWidth));
