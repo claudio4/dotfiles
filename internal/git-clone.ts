@@ -203,19 +203,29 @@ export async function gitClone(options: GitCloneOptions): Promise<GitCloneResult
 
   // Repository exists, handle updates
   if (force) {
-    // Discard any local changes
-    const cleanResult = await runGit(["clean", "-fdx", "--quiet"], destination);
-    if (!cleanResult.success) {
-      throw new Error(`Failed to clean repository: ${cleanResult.stderr || cleanResult.stdout}`);
+    // Only touch the working tree when it actually diverges: a clean repo
+    // reports unchanged instead of forcing a no-op clean/reset. `clean -fd`
+    // (no -x) discards untracked files but spares ignored ones, matching the
+    // documented "discard any local changes" contract.
+    const statusResult = await runGit(["status", "--porcelain"], destination);
+    if (!statusResult.success) {
+      throw new Error(`Failed to check repository status: ${statusResult.stderr || statusResult.stdout}`);
     }
 
-    const resetResult = await runGit(["reset", "--hard", "--quiet"], destination);
-    if (!resetResult.success) {
-      throw new Error(`Failed to reset repository: ${resetResult.stderr || resetResult.stdout}`);
-    }
+    if (statusResult.stdout !== "") {
+      const cleanResult = await runGit(["clean", "-fd", "--quiet"], destination);
+      if (!cleanResult.success) {
+        throw new Error(`Failed to clean repository: ${cleanResult.stderr || cleanResult.stdout}`);
+      }
 
-    result.forced = true;
-    result.changed = true;
+      const resetResult = await runGit(["reset", "--hard", "--quiet"], destination);
+      if (!resetResult.success) {
+        throw new Error(`Failed to reset repository: ${resetResult.stderr || resetResult.stdout}`);
+      }
+
+      result.forced = true;
+      result.changed = true;
+    }
   }
 
   // If version is specified, check if it's a branch and handle accordingly
