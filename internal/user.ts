@@ -89,12 +89,23 @@ export function getUserName(): string {
   }
 }
 
+/**
+ * Parses a strictly numeric uid/gid string. Returns null unless the whole
+ * value is digits — unlike parseInt, "123abc" does not parse as 123.
+ */
+function parseNumericId(value: string): number | null {
+  if (!/^\d+$/.test(value.trim())) {
+    return null;
+  }
+  return parseInt(value, 10);
+}
+
 export async function resolveGroupId(groupname: string): Promise<number> {
   if (isWindows) throw new Error("Can not get group id on Windows");
 
   // Check if it's already a numeric gid
-  const numericGid = parseInt(groupname, 10);
-  if (!isNaN(numericGid)) {
+  const numericGid = parseNumericId(groupname);
+  if (numericGid !== null) {
     return numericGid;
   }
 
@@ -110,7 +121,11 @@ export async function resolveGroupId(groupname: string): Promise<number> {
     throw new Error(`Invalid getent output for group '${groupname}'`);
   }
 
-  return parseInt(parts[2]!, 10);
+  const gid = parseNumericId(parts[2]!);
+  if (gid === null) {
+    throw new Error(`Invalid gid in getent output for group '${groupname}'`);
+  }
+  return gid;
 }
 
 /**
@@ -120,9 +135,9 @@ export async function resolveGroupId(groupname: string): Promise<number> {
 export async function resolveUserId(username: string): Promise<number> {
   if (isWindows) throw new Error("Can not get user id on Windows");
 
-  // Check if it's already a numeric uid
-  const numericUid = parseInt(username, 10);
-  if (!isNaN(numericUid)) {
+  // Check if it's already a numeric uid.
+  const numericUid = parseNumericId(username);
+  if (numericUid !== null) {
     return numericUid;
   }
 
@@ -132,7 +147,11 @@ export async function resolveUserId(username: string): Promise<number> {
     throw new Error(`Failed to resolve user '${username}' to uid`);
   }
 
-  return parseInt(proc.stdout.trim(), 10);
+  const uid = parseNumericId(proc.stdout.trim());
+  if (uid === null) {
+    throw new Error(`Invalid uid in id output for user '${username}'`);
+  }
+  return uid;
 }
 
 export interface SetShellResult {
