@@ -13,10 +13,18 @@ class ModernUtilsTask extends BaseTask {
     // I do not really care for this old package, so I do a symbolic link to have the command available as
     // bat as usual.
     if (isSudoEnabled() && (await isDistro("debian"))) {
-      const debianPath = "/usr/bin/batcat";
+      const batcatPath = "/usr/bin/batcat";
+      const batPath = "/usr/bin/bat";
 
-      if (!(await Bun.file(debianPath).exists())) return;
-      await sudo(["ln", "-s", debianPath, "/usr/bin/bat"]);
+      // The package may ship batcat, bat, or both.
+      if (!(await Bun.file(batcatPath).exists())) return;
+      // Already linked
+      if (await Bun.file(batPath).exists()) return;
+
+      const result = await sudo(["ln", "-s", batcatPath, batPath]);
+      if (!result.success) {
+        throw new Error(`Failed to link ${batPath} -> ${batcatPath}: ${result.stderr || result.stdout}`);
+      }
     }
   }
 }
