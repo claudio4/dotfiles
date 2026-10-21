@@ -1,5 +1,5 @@
 import { commandExists, spawn } from "internal/cmd";
-import { copy, mkdir } from "internal/fs";
+import { mkdir } from "internal/fs";
 import {
   addRepositoryToSystemPackageManager,
   installWithSystemPackageManager,
@@ -8,41 +8,24 @@ import {
   getSystemPackageManagerType,
 } from "internal/package-manager";
 import { BaseTask } from "internal/task";
-import { isLinux, isWindows, markAsErrorHandled } from "internal/utils";
+import { isDistro, isWindows, markAsErrorHandled } from "internal/utils";
 import { join } from "node:path";
 
-type BraveChannel = "release" | "beta" | "nightly";
+const ORIGIN_PACKAGE = "brave-origin";
+const ARCH_PACKAGE = "brave-origin-bin";
+const WINDOWS_PACKAGE = "Brave.Brave";
 
 class BraveBrowserTask extends BaseTask {
   override id = "brave-browser";
 
-  options = {
-    channel: "release" as BraveChannel,
-  };
-
   override async _execute(): Promise<void> {
-    const channel = this.options.channel;
-    const dashChannel = channel === "release" ? "" : `-${channel}`;
-
     let installPromise;
-    if (!commandExists(`brave-browser${dashChannel}`) && !commandExists(`brave${dashChannel}`)) {
-      installPromise = this.install(channel, dashChannel);
+    if (!commandExists(ORIGIN_PACKAGE)) {
+      installPromise = this.install();
       markAsErrorHandled(installPromise);
     }
 
-    if (isLinux) {
-      this.setMessage("Copy policies");
-      const policiesDir = "/etc/brave/policies/managed/";
-      await mkdir(policiesDir, { sudo: true, owner: "0:0" });
-      await copy(
-        join(import.meta.dir, "brave-debloat-policies.json"),
-        join(policiesDir, "brave-debloat-policies.json"),
-        {
-          sudo: true,
-          owner: "0:0",
-        },
-      );
-    } else if (isWindows) {
+    if (isWindows) {
       this.setMessage("Apply policies");
       const checkReg = await spawn(
         ["reg", "query", "HKEY_LOCAL_MACHINE\\Software\\Policies\\BraveSoftware\\Brave", "/v", "BraveWalletDisable"],
@@ -61,65 +44,76 @@ class BraveBrowserTask extends BaseTask {
     await installPromise;
   }
 
-  private install(channel: string, dashChannel: string) {
+  private install() {
     const pmType = getSystemPackageManagerType();
 
     if (pmType === "pacman") {
-      return this.installOnArch(dashChannel);
+      return this.installOnArch();
     }
     if (isWindows) {
-      return this.installOnWindows(channel);
+      return this.installOnWindows();
     }
 
-    return this.installOnGeneralLinux(channel, dashChannel);
+    return this.installOnGeneralLinux();
   }
 
-  private async installOnGeneralLinux(channel: string, dashChannel: string) {
+  private async installOnGeneralLinux() {
     this.setMessage("Add Brave repository");
     await addRepositoryToSystemPackageManager({
-      name: `brave-browser${dashChannel}-release`,
+      name: "brave-browser-release",
       apt: {
-        keyUrl: `https://brave-browser-apt-${channel}.s3.brave.com/brave-browser${dashChannel}-archive-keyring.gpg`,
-        sourcesUrl: `https://brave-browser-apt-${channel}.s3.brave.com/brave-browser.sources`,
+        keyUrl: "https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg",
+        sourcesUrl: "https://brave-browser-apt-release.s3.brave.com/brave-browser.sources",
       },
       dnf: {
-        repoUrl: `https://brave-browser-rpm-${channel}.s3.brave.com/brave-browser${dashChannel}.repo`,
+        repoUrl: "https://brave-browser-rpm-release.s3.brave.com/brave-browser-release.repo",
       },
       zypper: {
-        repoUrl: `https://brave-browser-rpm-${channel}.s3.brave.com/brave-browser${dashChannel}.repo`,
+        repoUrl: "https://brave-browser-rpm-release.s3.brave.com/brave-browser-release.repo",
       },
     });
 
     this.setMessage("Install Brave");
     const pkg: PackageDefinition = {
-      default: `brave-browser${dashChannel}`,
+      default: ORIGIN_PACKAGE,
     };
-    await installWithSystemPackageManager([pkg], InstallPriority.BACKGROUND);
+    return installWithSystemPackageManager([pkg], InstallPriority.BACKGROUND);
   }
 
-  private installOnWindows(channel: string) {
+  private installOnWindows() {
     this.setMessage("Install Brave");
-    const capitalizedChannel = channel.charAt(0).toUpperCase() + channel.slice(1);
-    const dotChannel = channel === "release" ? "" : `.${capitalizedChannel}`;
-
-    return installWithSystemPackageManager([`Brave.Brave${dotChannel}`], InstallPriority.BACKGROUND);
+    return installWithSystemPackageManager([WINDOWS_PACKAGE], InstallPriority.BACKGROUND);
   }
 
-  private async installOnArch(dashChannel: string): Promise<void> {
+  private async installOnArch(): Promise<void> {
+    // Some distros like CachyOS ship Brave in their repositories
+    if (await this.existsInArchSystemRepos(ARCH_PACKAGE)) {
+        this.setMessage(`Install ${ARCH_PACKAGE} from the system repositories`);
+        return installWithSystemPackageManager([ARCH_PACKAGE], InstallPriority.BACKGROUND);
+    }
+
     // Brave for arch is officially distributed on AUR rather than in a custom repo.
-    const aurHelpers = ["paru", "pikaur", "yay"] as const;
+    const aurHelpers = ["shelly", "paru", "pikaur", "yay", "trizen"] as const;
     const helper = aurHelpers.find((h) => commandExists(h));
 
     if (!helper) {
       throw new Error(
-        "Brave Browser is not in the standard repos and no AUR helper (paru/pikaur/yay) was found. " +
+        "Brave Browser is not in the standard repos and no AUR helper (shelly/paru/pikaur/yay/trizen) was found. " +
           "Please install an AUR helper to proceed.",
       );
     }
 
     this.setMessage(`Install via ${helper}`);
-    // AUR helpers handle privilege escalation internally
-    await spawn([helper, "-Sy", "--needed", "--noconfirm", `brave${dashChannel}-bin`]);
+    // AUR helpers handle privilege escalation internally.
+    await spawn([helper, "-S", "--needed", "--noconfirm", ARCH_PACKAGE]);
+  }
+
+  /**
+   * Checks whether a package is available in the arch's system repositories
+   */
+  private async existsInArchSystemRepos(packageName: string): Promise<boolean> {
+    const result = await spawn(["pacman", "-Si", packageName], { throwOnError: false });
+    return result.exitCode === 0;
   }
 }
 
