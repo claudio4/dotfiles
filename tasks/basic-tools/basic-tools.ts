@@ -5,7 +5,7 @@ class BasicToolsTask extends BaseTask {
   override id = "basic-tools";
   override _execute(): Promise<void> {
     this.setMessage("Install tools");
-    return installWithSystemPackageManager(["curl", "tmux", "vim"], InstallPriority.BACKGROUND);
+    return installWithSystemPackageManager(["curl", "tmux"], InstallPriority.BACKGROUND);
   }
 }
 

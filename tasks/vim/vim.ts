@@ -2,8 +2,7 @@ import { commandExists } from "internal/cmd";
 import { ensureGit } from "tasks/git/git";
 import { copy } from "internal/fs";
 import { gitClone } from "internal/git-clone";
-import type { downloadFile } from "internal/net";
-import { install, InstallPriority } from "internal/package-manager";
+import { installWithSystemPackageManager, InstallPriority } from "internal/package-manager";
 import { BaseTask } from "internal/task";
 import { getConfigHome, getHome } from "internal/user";
 import { markAsErrorHandled } from "internal/utils";
@@ -15,7 +14,7 @@ class VimTask extends BaseTask {
   override async _execute(): Promise<void> {
     let installPromise;
     if (!commandExists("vim")) {
-      installPromise = install(["vim"], InstallPriority.BACKGROUND);
+      installPromise = installWithSystemPackageManager(["vim"], InstallPriority.BACKGROUND);
       markAsErrorHandled(installPromise);
     }
 

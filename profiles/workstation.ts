@@ -10,6 +10,7 @@ import modernUtils from "tasks/modern-utils/modern-utils";
 import neovim from "tasks/neovim/neovim";
 import rust from "tasks/rust/rust";
 import tmux from "tasks/tmux/tmux";
+import vim from "tasks/vim/vim";
 import wsl from "tasks/wsl/wsl";
 import zsh from "tasks/zsh/zsh";
 
@@ -18,6 +19,6 @@ const profile = new Profile({
   description: "The basic profile of my workstations",
 });
 
-profile.addTask(git, homebrew, buildEssentials, bash, basicTools, fish, go, rust, neovim, modernUtils, tmux, zsh, wsl);
+profile.addTask(git, homebrew, buildEssentials, bash, basicTools, fish, go, rust, neovim, vim, modernUtils, tmux, zsh, wsl);
 
 export default profile;
