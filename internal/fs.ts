@@ -295,7 +295,7 @@ async function setOwnershipRecursive(path: string, ownerSpec: string): Promise<v
   }
 }
 
-function isPermissionError(error: any): Boolean {
+function isPermissionError(error: any): boolean {
   return (
     error instanceof Error &&
     (("code" in error && (error.code === "EACCES" || error.code === "EPERM")) ||
