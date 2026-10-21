@@ -11,7 +11,7 @@ import zsh from "tasks/zsh/zsh";
 
 const profile = new Profile({
   name: "Phone",
-  description: "THe profile for Termux in my phone",
+  description: "The profile for Termux in my phone",
 });
 
 profile.addTask(git, bash, basicTools, fish, neovim, vim, modernUtils, tmux, zsh);
