@@ -11,7 +11,7 @@ NOTIFICATION="tmux display-message '$1 in $SESSION has finished.'"
 COMMAND="bash -c \"$@ ; $NOTIFICATION ; $WAIT\""
 
 if ! tmux has-session "-t=$SESSION" 2> /dev/null; then
-  tmux new-session -d -s "$SESSION" -c "$RESULT" "$COMMAND"
+  tmux new-session -d -s "$SESSION" -c "$PWD" "$COMMAND"
 else
  tmux new-window -d -t "$SESSION:" -n "Background $1" "$COMMAND"
 fi
