@@ -55,6 +55,24 @@ export class Profile<O = undefined> {
   }
 
   /**
+   * Creates a copy of this Profile with all registered tasks.
+   * Can optionally override the name, description, or options.
+   * @param config Optional config overrides
+   * @returns A new Profile instance
+   */
+  clone(config?: Partial<ProfileConfig<O>>): Profile<O> {
+    const cloned = new Profile<O>({
+      name: config?.name ?? this.name,
+      description: config?.description ?? this.description,
+      options: config?.options !== undefined ? config.options : (this.options ? { ...this.options } : undefined),
+    });
+    for (const [id, task] of this.tasks) {
+      cloned.tasks.set(id, task);
+    }
+    return cloned;
+  }
+
+  /**
    * Removes a task from the Profile.
    * @param id the task id
    * @returns iteslf to allow chaining
