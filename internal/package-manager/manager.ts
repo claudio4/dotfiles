@@ -235,6 +235,20 @@ export class AptManager extends BasePackageManager {
         this.execute(["install", "-Dm644", tmpKeyring, keyringPath]),
         this.execute(["install", "-Dm644", tmpSources, sourcesPath]),
       ]);
+
+      if (keyResult.exitCode !== 0) {
+        throw new PackageManagerError(`Failed to install APT keyring to ${keyringPath}`, {
+          stdout: keyResult.stdout,
+          stderr: keyResult.stderr,
+        });
+      }
+
+      if (sourcesResult.exitCode !== 0) {
+        throw new PackageManagerError(`Failed to install APT sources to ${sourcesPath}`, {
+          stdout: sourcesResult.stdout,
+          stderr: sourcesResult.stderr,
+        });
+      }
     } finally {
       // Best effort to cleand behidn ourselves, but if it fails we don't really care. Is tmp it will go away eventuallly.
       markAsErrorHandled(rm(tmpKeyring, { force: true }));
