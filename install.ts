@@ -134,7 +134,7 @@ function parseOption(opt: string): { key: string; value: any } | null {
     value = true;
   } else if (rawValue === "false") {
     value = false;
-  } else if (!isNaN(Number(rawValue))) {
+  } else if (rawValue!.trim() !== "" && !isNaN(Number(rawValue))) {
     value = Number(rawValue);
   }
 
