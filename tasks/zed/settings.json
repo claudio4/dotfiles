@@ -7,38 +7,23 @@
 // custom settings, run `zed: open default settings` from the
 // command palette (cmd-shift-p / ctrl-shift-p)
 {
+    "agent": {
+        "dock": "right",
+        "favorite_models": [],
+        "model_parameters": []
+    },
+    "project_panel": {
+        "dock": "left"
+    },
     "which_key": {
         "delay_ms": 500,
         "enabled": true
     },
     "git_panel": {
+        "dock": "left",
         "tree_view": true
     },
-    "agent": {
-        "favorite_models": [
-            {
-                "provider": "copilot_chat",
-                "model": "claude-sonnet-4.5"
-            },
-            {
-                "provider": "copilot_chat",
-                "model": "claude-opus-4.6"
-            }
-        ],
-        "default_profile": "write",
-        "use_modifier_to_send": true,
-        "notify_when_agent_waiting": "all_screens",
-        "default_model": {
-            "provider": "copilot_chat",
-            "model": "claude-sonnet-4.5"
-        },
-        "model_parameters": []
-    },
     "buffer_font_family": "JetBrains Mono",
-    "edit_predictions": {
-        "provider": "zed",
-        "mode": "subtle"
-    },
     "icon_theme": {
         "mode": "system",
         "light": "Zed (Default)",
@@ -70,18 +55,4 @@
             ]
         }
     ],
-    "wsl_connections": [
-        {
-            "distro_name": "openSUSE-Tumbleweed",
-            "user": null,
-            "projects": [
-                {
-                    "paths": ["/home/claudio4/dev/claudio4/quickshell/home:claudio4:quickshell/quickshell/./"]
-                },
-                {
-                    "paths": ["/home/claudio4/scratchpad/immich"]
-                }
-            ]
-        }
-    ]
 }
