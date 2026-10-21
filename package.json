@@ -1,4 +1,5 @@
 {
+  "name": "dotfiles",
   "dependencies": {},
   "devDependencies": {
     "@types/bun": "^1.3.6",
