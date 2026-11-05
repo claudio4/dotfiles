@@ -7,7 +7,19 @@
 // custom settings, run `zed: open default settings` from the
 // command palette (cmd-shift-p / ctrl-shift-p)
 {
+    "agent_servers": {
+        "claude-acp": {
+            "default_config_options": {
+                "mode": "auto"
+            },
+            "type": "registry"
+        }
+    },
     "agent": {
+        "threads_sidebar": {
+            "auto_open": false,
+            "position": "right"
+        },
         "dock": "right",
         "favorite_models": [],
         "model_parameters": []
@@ -25,7 +37,7 @@
     },
     "buffer_font_family": "JetBrains Mono",
     "icon_theme": {
-        "mode": "system",
+        "mode": "dark",
         "light": "Zed (Default)",
         "dark": "Zed (Default)"
     },
@@ -41,8 +53,8 @@
     "soft_wrap": "editor_width",
     "theme": {
         "mode": "system",
-        "light": "One Light",
-        "dark": "One Dark"
+        "light": "Breeze One Light",
+        "dark": "Breeze One Dark"
     },
     "vim_mode": true,
     "ssh_connections": [
@@ -55,4 +67,5 @@
             ]
         }
     ],
+    "word_diff_enabled": true
 }
