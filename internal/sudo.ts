@@ -7,6 +7,7 @@ export interface BecomeOptions {
   user?: string;
   password?: string;
   flags?: string[];
+  /** Time limit in milliseconds. 0 means no limit. Defaults to 30 seconds. */
   timeout?: number;
   env?: Record<string, string>;
 }
@@ -58,10 +59,12 @@ export async function sudo(command: string | string[], options: BecomeOptions = 
 
   const method = options.method || DEFAULT_METHOD;
   const user = options.user || DEFAULT_USER;
-  const timeout = options.timeout || DEFAULT_TIMEOUT;
+  const timeout = options.timeout ?? DEFAULT_TIMEOUT;
 
-  // Prepare command string
-  const cmdString = Array.isArray(command) ? command.map(quoteArg).join(" ") : command;
+  // Prepare command string. The password is piped to stdin for `sudo -S`, but
+  // sudo leaves it unread when its ticket is cached, so detach stdin before the
+  // command runs: nothing it starts can read the password.
+  const cmdString = "exec </dev/null; " + (Array.isArray(command) ? command.map(quoteArg).join(" ") : command);
 
   const fullArgs = buildEscalationArgs(cmdString, method, user, options.flags);
 
@@ -69,7 +72,8 @@ export async function sudo(command: string | string[], options: BecomeOptions = 
 }
 
 /**
- * Checks if superuser powers can be obtained
+ * Checks if superuser powers can be obtained with the configured password.
+ * For sudo, a cached ticket is ignored, so the password itself is tested.
  * @param method the method to be used to gain superuser powers
  * @returns wether superuser powers could be obtained
  */
@@ -77,7 +81,9 @@ export async function check(method: BecomeMethod = "sudo"): Promise<boolean> {
   if (!isModuleEnabled) return false;
 
   try {
-    const result = await sudo(["true"], { method, timeout: 1000 });
+    // Generous limit: PAM stacks with fingerprint readers or LDAP can be slow.
+    const flags = method === "sudo" ? ["-k", "-H", "-S", "-p", ""] : undefined;
+    const result = await sudo(["true"], { method, flags, timeout: 15_000 });
     return result.success;
   } catch {
     return false;
@@ -124,6 +130,22 @@ export async function needsPassword(method: BecomeMethod = "sudo"): Promise<bool
     default:
       return true;
   }
+}
+
+/**
+ * Keeps sudo's cached ticket from expiring during a long run by refreshing it
+ * in the background. Never prompts: if there is no ticket yet, the refresh
+ * does nothing. The timer does not keep the process alive.
+ * @returns a function that stops the refreshing
+ */
+export function keepAlive(intervalMs: number = 60_000): () => void {
+  const timer = setInterval(() => {
+    if (!isModuleEnabled) return;
+    const proc = spawn(["sudo", "-n", "-v"], { stdin: "ignore", stdout: "ignore", stderr: "ignore", timeout: 10_000 });
+    proc.exited.catch(() => {});
+  }, intervalMs);
+  timer.unref();
+  return () => clearInterval(timer);
 }
 
 // Enables the sudo module for use
@@ -182,7 +204,7 @@ async function executeWithEscalation(
     stdout: "pipe",
     stderr: "pipe",
     env: { ...process.env, ...env },
-    timeout: timeout,
+    timeout: timeout > 0 ? timeout : undefined,
   });
 
   // Read streams immediately to prevent buffer filling

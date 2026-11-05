@@ -1,30 +1,40 @@
-import { install, InstallPriority, installWithSystemPackageManager, refresh } from "internal/package-manager";
+import { commandExists } from "internal/cmd";
+import { InstallPriority, installWithSystemPackageManager } from "internal/package-manager";
 import type { PackageDefinition } from "internal/package-manager/manager";
 import { BaseTask } from "internal/task";
 
-const buildPackages: PackageDefinition[] = [
+/** Each package, with the commands that show it is already installed. */
+const buildPackages: { pkg: PackageDefinition; commands: string[] }[] = [
   {
-    apt: "build-essential",
-    dnf: "@development-tools",
-    zypper: "pattern:devel_basis",
-    pacman: "base-devel",
-    default: "build-essential",
+    pkg: {
+      apt: "build-essential",
+      dnf: "@development-tools",
+      zypper: "pattern:devel_basis",
+      pacman: "base-devel",
+      default: "build-essential",
+    },
+    commands: ["cc", "make"],
   },
   {
-    default: "procps",
-    dnf: "procps-ng",
-    pacman: "procps-ng",
+    pkg: {
+      default: "procps",
+      dnf: "procps-ng",
+      pacman: "procps-ng",
+    },
+    commands: ["ps"],
   },
-  "git",
-  "curl",
-  "file",
+  { pkg: "git", commands: ["git"] },
+  { pkg: "curl", commands: ["curl"] },
+  { pkg: "file", commands: ["file"] },
 ];
 
 class BuildEssentialsTask extends BaseTask {
   override id = "build-essentials";
   override _execute(): Promise<void> {
     this.setMessage("Installing build essentials...");
-    return installWithSystemPackageManager(buildPackages, InstallPriority.BACKGROUND);
+    // Skip what is already there, so a run without --sudo works on a set-up machine.
+    const missing = buildPackages.filter(({ commands }) => !commands.every(commandExists)).map(({ pkg }) => pkg);
+    return installWithSystemPackageManager(missing, InstallPriority.BACKGROUND);
   }
 }
 

@@ -393,6 +393,12 @@ async function main(): Promise<void> {
     sudo.enable();
     if (config.sudoPassword) {
       sudo.setDefaultPassword(config.sudoPassword);
+      // Test the password once now: each privileged step would otherwise retry
+      // a wrong one, which can trigger pam_faillock's lockout.
+      if (!(await sudo.check())) {
+        console.error("Error: sudo rejected the password from --sudo-password or DOTFILES_SUDO_PASSWORD.");
+        process.exit(1);
+      }
     } else if (await sudo.needsPassword()) {
       // Sudo needs a password but none was provided
       if (process.stdin.isTTY) {
@@ -403,17 +409,13 @@ async function main(): Promise<void> {
             process.exit(1);
           }
           sudo.setDefaultPassword(password);
-          try {
-            if (await sudo.check()) {
-              break;
-            }
-            console.error("Error: Invalid password");
-            if (i === 2) {
-              console.error("Error: Maximum number of attempts reached.");
-              process.exit(1);
-            }
-          } catch (e) {
-            console.error("Error: Invalid password");
+          if (await sudo.check()) {
+            break;
+          }
+          console.error("Error: Invalid password");
+          if (i === 2) {
+            console.error("Error: Maximum number of attempts reached.");
+            process.exit(1);
           }
         }
       } else {
@@ -424,6 +426,9 @@ async function main(): Promise<void> {
         process.exit(1);
       }
     }
+    // A run can outlast sudo's ticket (a long build, say), and when the ticket
+    // was cached at startup there is no password to fall back on.
+    sudo.keepAlive();
   }
 
   const requestedPackages = new Set<string>();

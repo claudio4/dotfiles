@@ -89,8 +89,10 @@ class FishTask extends BaseTask {
     // this nifty command ask fish if fisher is installed.
     const testFisher = await spawn(["fish", "-c", "type -q fisher"], { throwOnError: false });
     if (testFisher.exitCode !== 0) {
-      this.setMessage("install curl");
-      await installWithSystemPackageManager(["curl"], InstallPriority.BLOCKING);
+      if (!commandExists("curl")) {
+        this.setMessage("install curl");
+        await installWithSystemPackageManager(["curl"], InstallPriority.BLOCKING);
+      }
 
       this.setMessage("Install fisher");
       await spawn([

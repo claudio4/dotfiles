@@ -1,6 +1,6 @@
 import { which, spawn } from "bun";
 import { rm } from "fs/promises";
-import { sudo } from "internal/sudo";
+import { sudo, isEnabled as isSudoEnabled } from "internal/sudo";
 import { markAsErrorHandled } from "internal/utils";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -133,7 +133,14 @@ abstract class BasePackageManager implements PackageManager {
 
   protected async execute(cmd: string[]): Promise<executeOutput> {
     if (this.needsSudo && !hasRootprivileges()) {
-      return sudo(cmd, { timeout: 300000 }); // timeout of 5 mins
+      if (!isSudoEnabled()) {
+        throw new PackageManagerError(
+          `${this.type} needs root to run "${cmd.join(" ")}". Re-run with --sudo (-s), or with --disable-package-manager to get a list of packages to install yourself.`,
+        );
+      }
+      // No time limit: killing a package manager mid-transaction can leave its
+      // database half-configured or locked.
+      return sudo(cmd, { timeout: 0 });
     }
     const proc = spawn(cmd, {
       stdout: "pipe",
@@ -208,10 +215,16 @@ export class AptManager extends BasePackageManager {
     const { keyUrl, sourcesUrl } = definition.apt;
     const name = definition.name;
 
-    const keyringPath = `/usr/share/keyrings/${name}.gpg`;
     const sourcesPath = `/etc/apt/sources.list.d/${name}.sources`;
 
-    if (await Bun.file(sourcesPath).exists()) return result;
+    // Already set up only if both the sources file and the keyring it points to
+    // exist. A sources file whose keyring is missing makes `apt-get update` fail,
+    // so treat it as not installed and repair it.
+    const existingSources = Bun.file(sourcesPath);
+    if (await existingSources.exists()) {
+      const existingKeyring = parseSignedBy(await existingSources.text());
+      if (existingKeyring && (await Bun.file(existingKeyring).exists())) return result;
+    }
 
     const [keyringResp, sourcesResp] = await Promise.all([fetch(keyUrl), fetch(sourcesUrl)]);
 
@@ -222,20 +235,27 @@ export class AptManager extends BasePackageManager {
       throw new PackageManagerError(`Failed to download APT sources from ${sourcesUrl}: ${sourcesResp.status}`);
     }
 
+    const sourcesText = await sourcesResp.text();
+    // Install the keyring where the sources file expects it, otherwise apt
+    // cannot verify the repository.
+    const keyringPath = parseSignedBy(sourcesText);
+    if (!keyringPath) {
+      throw new PackageManagerError(
+        `APT sources from ${sourcesUrl} have no Signed-By keyring path, so the keyring from ${keyUrl} would not be used`,
+      );
+    }
+
     // Writing to the appropiate directories is tricky becuase we need root for that. So we use a tpmdir and then copy
     const tmp = tmpdir();
     const tmpKeyring = join(tmp, `${name}.gpg`);
     const tmpSources = join(tmp, `${name}.sources`);
 
     try {
-      await Promise.all([Bun.write(tmpKeyring, keyringResp), Bun.write(tmpSources, sourcesResp)]);
+      await Promise.all([Bun.write(tmpKeyring, keyringResp), Bun.write(tmpSources, sourcesText)]);
 
       // we copy the files to their appropriate directories. Use install becaause it also allow to set the mode.
-      const [keyResult, sourcesResult] = await Promise.all([
-        this.execute(["install", "-Dm644", tmpKeyring, keyringPath]),
-        this.execute(["install", "-Dm644", tmpSources, sourcesPath]),
-      ]);
-
+      // The keyring goes first, so a failure never leaves a sources file apt cannot verify.
+      const keyResult = await this.execute(["install", "-Dm644", tmpKeyring, keyringPath]);
       if (keyResult.exitCode !== 0) {
         throw new PackageManagerError(`Failed to install APT keyring to ${keyringPath}`, {
           stdout: keyResult.stdout,
@@ -243,6 +263,7 @@ export class AptManager extends BasePackageManager {
         });
       }
 
+      const sourcesResult = await this.execute(["install", "-Dm644", tmpSources, sourcesPath]);
       if (sourcesResult.exitCode !== 0) {
         throw new PackageManagerError(`Failed to install APT sources to ${sourcesPath}`, {
           stdout: sourcesResult.stdout,
@@ -261,6 +282,15 @@ export class AptManager extends BasePackageManager {
     result.changed = true;
     return result;
   }
+}
+
+/**
+ * Returns the keyring path from the first `Signed-By:` field of a DEB822
+ * sources file, or undefined when there is none or it holds an inline key.
+ */
+export function parseSignedBy(sources: string): string | undefined {
+  const match = sources.match(/^Signed-By:[ \t]*(\/\S+)[ \t]*$/im);
+  return match?.[1];
 }
 
 export class DnfManager extends BasePackageManager {
@@ -350,11 +380,28 @@ export class ZypperManager extends BasePackageManager {
 }
 
 export class PacmanManager extends BasePackageManager {
-  protected installCommand = ["pacman", "-S", "--noconfirm"];
-  protected updateCommand = ["pacman", "-Sy", "--noconfirm"];
+  // --needed skips packages that are already installed and up to date.
+  protected installCommand = ["pacman", "-S", "--needed", "--noconfirm"];
+  // Arch has no safe refresh: `pacman -Sy` followed by `pacman -S` is a partial
+  // upgrade, and `-Syu` upgrades the whole system. Use the local database as is.
+  protected updateCommand = [];
   protected needsSudo = true;
-  protected needsRefresh = true;
+  protected needsRefresh = false;
   readonly type = "pacman";
+
+  override async install(packages: PackageDefinition[], priority?: number): Promise<void> {
+    try {
+      await super.install(packages, priority);
+    } catch (error) {
+      if (error instanceof PackageManagerError && /target not found|failed retrieving file|database file for .* does not exist/.test(error.stderr)) {
+        throw new PackageManagerError(
+          `${error.message} The package database may be out of date. Run "sudo pacman -Syu", then re-run.`,
+          { stdout: error.stdout, stderr: error.stderr },
+        );
+      }
+      throw error;
+    }
+  }
 }
 
 export class BrewManager extends BasePackageManager {
