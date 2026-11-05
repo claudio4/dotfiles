@@ -42,6 +42,10 @@ if [ -z "${HOMEBREW_PREFIX}" ]; then
 fi
 {%! } %}
 
+if [ -d "$HOME/.local/bin" ]; then
+    export PATH="$HOME/.local/bin:$PATH"
+fi
+
 # Uncomment the following line if pasting URLs and other text is messed up.
 # DISABLE_MAGIC_FUNCTIONS="true"
 

@@ -99,7 +99,7 @@ class HomebrewTask extends BaseTask {
 
     p.then(() => {
       this.unlockPM?.();
-      if (this.pm) {
+      if (this.pm && this.options.shouldOverride) {
         // we no longer need our wrapper holding installs
         // so we let the real pm to handle the installs from now on.
         overrideDefaultPackageManager(this.pm);

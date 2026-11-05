@@ -1,4 +1,4 @@
-import { commandExists, spawn } from "internal/cmd";
+import { commandExists, spawn, which } from "internal/cmd";
 import { ensureLine, mkdir } from "internal/fs";
 import { downloadFile } from "internal/net";
 import { BaseTask } from "internal/task";
@@ -117,7 +117,9 @@ class RustTask extends BaseTask {
     // A rustup without a toolchain has no compiler: ensure the toolchain
     // itself (idempotent, and sets the default when none is configured).
     this.setMessage(`Install Rust toolchain (${this.options.toolchain})`);
-    const rustup = join(this.options.cargoHome, "bin", process.platform === "win32" ? "rustup.exe" : "rustup");
+    // A pre-existing rustup may live outside CARGO_HOME (e.g. a distro package).
+    const rustup =
+      which("rustup") ?? join(this.options.cargoHome, "bin", process.platform === "win32" ? "rustup.exe" : "rustup");
     const toolchain = await spawn(
       [rustup, "toolchain", "install", this.options.toolchain, "--profile", "minimal"],
       { env, throwOnError: false },

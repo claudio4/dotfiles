@@ -20,7 +20,9 @@ class VimTask extends BaseTask {
 
     this.setMessage("Copy config files");
     const vimFolder = join(getConfigHome(), "vim");
-    const pluginFolder = join(vimFolder, "plugins");
+    // Vim only auto-loads plugin/**/*.vim and pack/*/start/*
+    const pluginFolder = join(vimFolder, "plugin");
+    const packStartFolder = join(vimFolder, "pack", "plugins", "start");
 
     await copy(join(import.meta.dir, "vimrc"), join(vimFolder, "vimrc"));
     await copy(join(import.meta.dir, "keybinds.vim"), join(pluginFolder, "keybinds.vim"));
@@ -33,7 +35,7 @@ class VimTask extends BaseTask {
 
     const vimPoliglotPromise = gitClone({
       url: "https://github.com/sheerun/vim-polyglot.git",
-      destination: join(vimFolder, "plugins", "start", "vim-polyglot"),
+      destination: join(packStartFolder, "vim-polyglot"),
       shallow: true,
       update: true,
     });
@@ -42,7 +44,7 @@ class VimTask extends BaseTask {
     this.setMessage("Install editoconfig-vim");
     await gitClone({
       url: "https://github.com/editorconfig/editorconfig-vim.git",
-      destination: join(vimFolder, "plugins", "start", "editorconfig-vim"),
+      destination: join(packStartFolder, "editorconfig-vim"),
       shallow: true,
       update: true,
     });

@@ -69,8 +69,8 @@ function parseCliConfig(): CLIConfig {
   }
 
   // Determine sudo settings
-  const enableSudo = values.sudo || envEnableSudo || !!envSudoPassword;
   const sudoPassword = values["sudo-password"] || envSudoPassword;
+  const enableSudo = values.sudo || envEnableSudo || !!sudoPassword;
 
   // Parse disable list
   const disableTasks = new Set([...envdisabledTasks, ...(values.disable || [])]);

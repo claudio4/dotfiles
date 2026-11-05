@@ -73,6 +73,9 @@ async function runGit(args: string[], cwd?: string): Promise<{ success: boolean;
       cwd,
       stdin: "ignore",
       throwOnError: false,
+      // Ignoring stdin isn't enough: git prompts for credentials on /dev/tty,
+      // which would hang the run on a renamed or private repo.
+      env: { GIT_TERMINAL_PROMPT: "0" },
     });
 
     return {
