@@ -2,7 +2,7 @@ import { addToCurrentPATH, commandExists, spawn } from "internal/cmd";
 import { ensureGit } from "tasks/git/git";
 import { mkdir } from "internal/fs";
 import { gitClone } from "internal/git-clone";
-import { overrideDefaultPackageManager } from "internal/package-manager";
+import { arePackageManagersLocked, overrideDefaultPackageManager } from "internal/package-manager";
 import {
   BrewManager,
   CachedPackageManager,
@@ -38,7 +38,8 @@ class HomebrewTask extends BaseTask {
     const pm = new CachedPackageManager(new BrewManager());
     this.pm = pm;
 
-    if (!this.options.shouldOverride) return;
+    // With package managers disabled, brew must not take over installs either.
+    if (!this.options.shouldOverride || arePackageManagersLocked()) return;
 
     // we need to block installations until we are done, otherwise homebrew will
     // not be available, this promise does just that and by resolving it we allow
@@ -67,6 +68,11 @@ class HomebrewTask extends BaseTask {
 
   async _executeInternal(): Promise<void> {
     if (process.platform === "win32") throw new Error("Homebrew is not supported on Windows");
+    if (arePackageManagersLocked()) {
+      // Installing Homebrew is itself an install, and needs sudo.
+      this.skip("Package managers are disabled (--disable-package-manager)");
+    }
+
     if (commandExists("brew")) {
       this.setMessage("Homebrew already installed");
       return;

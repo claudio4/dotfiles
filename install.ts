@@ -458,8 +458,7 @@ async function main(): Promise<void> {
         return Promise.resolve({ changed: false, supported: false });
       },
     };
-    packageManager.overrideDefaultPackageManager(manualPkgMngr);
-    packageManager.overrideSystemPackageManager(manualPkgMngr);
+    packageManager.lockPackageManagers(manualPkgMngr);
   }
 
   // Apply configuration

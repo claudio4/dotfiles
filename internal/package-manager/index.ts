@@ -11,6 +11,8 @@ export { InstallPriority, type PackageDefinition } from "./manager";
 
 let systemPkgManager = getCachedSystemPackageManagerOrFailed();
 let defaultPkgManager = systemPkgManager;
+// Set by lockPackageManagers(): overrides are ignored from then on.
+let locked = false;
 
 /**
  * Installs packages using the default package manager.
@@ -87,6 +89,7 @@ export function getSystemPackageManagerType(): ManagerType {
  * This allows substituting a custom package manager implementation for most tasks.
  */
 export function overrideDefaultPackageManager(pm: PackageManager) {
+  if (locked) return;
   defaultPkgManager = pm;
 }
 
@@ -95,7 +98,24 @@ export function overrideDefaultPackageManager(pm: PackageManager) {
  * This allows substituting a custom package manager implementation for system package manager tasks.
  */
 export function overrideSystemPackageManager(pm: PackageManager) {
+  if (locked) return;
   systemPkgManager = pm;
+}
+
+/**
+ * Makes `pm` both the default and the system package manager for the rest of
+ * the run, ignoring later overrides (such as Homebrew's). Used by
+ * --disable-package-manager, so nothing gets installed behind the user's back.
+ */
+export function lockPackageManagers(pm: PackageManager) {
+  defaultPkgManager = pm;
+  systemPkgManager = pm;
+  locked = true;
+}
+
+/** Whether lockPackageManagers() was called. */
+export function arePackageManagersLocked(): boolean {
+  return locked;
 }
 
 function getCachedSystemPackageManagerOrFailed(): PackageManager {
