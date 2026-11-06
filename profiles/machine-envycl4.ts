@@ -9,6 +9,23 @@ import zsh from "tasks/zsh/zsh";
 const profile = workstation.clone({
   name: "EnvyCl4",
   description: "Profile for my Linux Laptop",
+  options: {
+    /** Create dev and scratchpad under ~/Documents */
+    isDesktop: true,
+    /** Make zsh the login shell (I use fish instead) */
+    zshAsDefaultShell: false,
+    /**
+     * Install packages with Homebrew instead of the system package manager.
+     * Off on Arch: its repos have all the packages I need, so we avoid
+     * compiling some Homebrew packages.
+     */
+    brewAsDefaultPackageManager: !(await isDistro("arch")),
+  },
+  configure(o) {
+    usefulDirs.options.isDesktop = o.isDesktop;
+    zsh.options.setDefaultShell = o.zshAsDefaultShell;
+    homebrew.options.shouldOverride = o.brewAsDefaultPackageManager;
+  },
 });
 
 // EnvyCl4 is a bare-metal Linux laptop, so WSL and rust tasks are omitted
@@ -16,14 +33,5 @@ profile.removeTask("wsl");
 profile.removeTask("rust");
 
 profile.addTask(zed, braveBrowser, usefulDirs);
-
-// Arch has all package I need in its repos and by using those we avoid having to compile
-//  some  homebrew packages.
-homebrew.options.shouldOverride = !(await isDistro("arch"));
-
-// We use fish instead
-zsh.options.setDefaultShell = false;
-
-usefulDirs.options.isDesktop = true;
 
 export default profile;

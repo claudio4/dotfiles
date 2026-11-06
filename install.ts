@@ -220,11 +220,21 @@ function showVersion(): void {
 /**
  * Apply CLI configuration to profile and tasks
  */
-function applyConfiguration(profile: Profile<any>, config: CLIConfig): void {
-  // Apply profile options
-  if (Object.keys(config.profileOptions).length > 0) {
-    profile.options = { ...profile.options, ...config.profileOptions };
+async function applyConfiguration(profile: Profile<any>, config: CLIConfig): Promise<void> {
+  // Apply profile options, only the ones the profile declares
+  const known = Object.keys(profile.options ?? {});
+  const options: Record<string, any> = { ...profile.options };
+  for (const [key, value] of Object.entries(config.profileOptions)) {
+    if (!known.includes(key)) {
+      const hint = known.length > 0 ? `Its options are: ${known.join(", ")}.` : "It has no options.";
+      console.warn(`Warning: --profile-option "${key}" is not an option of profile "${profile.name}", ignoring. ${hint}`);
+      continue;
+    }
+    options[key] = value;
   }
+  profile.options = options;
+  // Before -d and -T, so those still override what the profile sets.
+  await profile.applyOptions();
 
   for (const t of config.disableTasks) {
     const task = profile.tasks.get(t);
@@ -462,7 +472,7 @@ async function main(): Promise<void> {
   }
 
   // Apply configuration
-  applyConfiguration(profile, config);
+  await applyConfiguration(profile, config);
 
   // Register profile
   profile.register();
