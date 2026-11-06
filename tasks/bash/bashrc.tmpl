@@ -1,6 +1,13 @@
 {%! if($.wsl) { %}
+# Debian's stock .profile sources .bashrc. When that happens while this file is
+# sourcing .profile, stop here so the two don't source each other forever.
+if [ -n "${__dotfiles_sourcing_profile-}" ]; then
+    return
+fi
 # In WSL .profile is not sourced by default, so we do this.
+__dotfiles_sourcing_profile=1
 source "$HOME/.profile"
+unset __dotfiles_sourcing_profile
 # Load WSL specific config
 source "{% $.configHome %}/shell/wsl-profile.sh"
 {%! } %}
