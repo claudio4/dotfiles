@@ -72,21 +72,33 @@ export const getHome = homedir;
 
 /**
  * Returns the current user's name.
- * Priority: System User Info -> $USER -> $USERNAME -> "unknown"
+ * Priority: System User Info -> $USER -> $USERNAME -> $LOGNAME -> `id -un`
  */
 export function getUserName(): string {
+  let username: string | undefined;
   try {
-    return userInfo().username;
+    username = userInfo().username;
   } catch {
-    // Fallback for restricted environments (containers/weird permissions)
-    const username =
-      process.env.USER || // Linux/Mac standard
-      process.env.USERNAME || // Windows standard
-      process.env.LOGNAME; // Older Unix standard
-
-    if (!username) throw new Error("Failed to resolve user name");
-    return username;
+    // Restricted environments (containers, odd permissions) can make it throw.
   }
+  // Bun reports "unknown" instead of throwing when it can't tell, e.g. when
+  // $USER is unset under `podman exec`, cron or `env -i`.
+  if (username && username !== "unknown") return username;
+
+  username =
+    process.env.USER || // Linux/Mac standard
+    process.env.USERNAME || // Windows standard
+    process.env.LOGNAME; // Older Unix standard
+  if (username) return username;
+
+  if (!isWindows) {
+    // Asks the user database by uid, so it works with no environment at all.
+    const proc = Bun.spawnSync(["id", "-un"], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+    const name = proc.stdout.toString().trim();
+    if (proc.exitCode === 0 && name) return name;
+  }
+
+  throw new Error("Failed to resolve user name");
 }
 
 /**
