@@ -29,8 +29,17 @@ if [ -z "$SCRIPT_DIR" ]; then
     fi
 
     if [ -d "$DOTFILES_DIR/.git" ]; then
-        echo "Updating existing dotfiles clone in $DOTFILES_DIR ..."
-        git -C "$DOTFILES_DIR" pull --quiet
+        CURRENT_BRANCH="$(git -C "$DOTFILES_DIR" symbolic-ref --short -q HEAD || true)"
+        if [ "$CURRENT_BRANCH" != "$DOTFILES_BRANCH" ]; then
+            echo "Warning: $DOTFILES_DIR is on '${CURRENT_BRANCH:-a detached HEAD}', not '$DOTFILES_BRANCH'. Not updating it." >&2
+        else
+            echo "Updating existing dotfiles clone in $DOTFILES_DIR ..."
+            # Files edited through their symlinks (Zed's settings, say) can block
+            # the update. Run with the checkout as it is rather than not at all.
+            if ! git -C "$DOTFILES_DIR" pull --quiet --ff-only origin "$DOTFILES_BRANCH"; then
+                echo "Warning: could not update $DOTFILES_DIR. Using it as it is." >&2
+            fi
+        fi
     else
         echo "Cloning dotfiles into $DOTFILES_DIR ..."
         mkdir -p "$(dirname "$DOTFILES_DIR")"
@@ -99,15 +108,51 @@ if [ -z "$BUN" ]; then
     esac
 
     TARGET="bun-${OS_TAG}-${ARCH_TAG}"
-    URL="https://github.com/oven-sh/bun/releases/latest/download/${TARGET}.zip"
+
+    # The regular x64 build needs AVX2; older CPUs need the baseline build.
+    if [ "$ARCH_TAG" = "x64" ]; then
+        HAS_AVX2=1
+        if [ "$OS_TAG" = "linux" ]; then
+            grep -qw avx2 /proc/cpuinfo 2>/dev/null || HAS_AVX2=0
+        else
+            sysctl -n machdep.cpu.leaf7_features 2>/dev/null | grep -qw AVX2 || HAS_AVX2=0
+        fi
+        [ "$HAS_AVX2" = 1 ] || TARGET="${TARGET}-baseline"
+    fi
+
+    RELEASE_URL="https://github.com/oven-sh/bun/releases/latest/download"
+    URL="$RELEASE_URL/${TARGET}.zip"
     ZIP_PATH="$SCRIPT_DIR/${TARGET}.zip"
+    SUMS_PATH="$SCRIPT_DIR/bun-SHASUMS256.txt"
+
+    download() {
+        if [ "$DOWNLOADER" = "curl" ]; then
+            curl -fsSL -o "$2" "$1"
+        else
+            wget -qO "$2" "$1"
+        fi
+    }
 
     echo "Downloading Bun from $URL ..."
+    download "$URL" "$ZIP_PATH"
+    download "$RELEASE_URL/SHASUMS256.txt" "$SUMS_PATH"
 
-    if [ "$DOWNLOADER" = "curl" ]; then
-        curl -fsSL -o "$ZIP_PATH" "$URL"
+    # Verify the download against the checksums Bun publishes with each release.
+    EXPECTED="$(awk -v f="${TARGET}.zip" '$2 == f { print $1 }' "$SUMS_PATH")"
+    if command -v sha256sum >/dev/null 2>&1; then
+        ACTUAL="$(sha256sum "$ZIP_PATH" | awk '{ print $1 }')"
+    elif command -v shasum >/dev/null 2>&1; then
+        ACTUAL="$(shasum -a 256 "$ZIP_PATH" | awk '{ print $1 }')"
     else
-        wget -qO "$ZIP_PATH" "$URL"
+        rm -f "$ZIP_PATH" "$SUMS_PATH"
+        echo "Error: sha256sum or shasum is needed to verify the Bun download." >&2
+        exit 1
+    fi
+    rm -f "$SUMS_PATH"
+    if [ -z "$EXPECTED" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
+        rm -f "$ZIP_PATH"
+        echo "Error: the Bun download does not match its published checksum." >&2
+        exit 1
     fi
 
     # Extract the binary
