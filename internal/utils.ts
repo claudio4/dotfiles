@@ -82,7 +82,12 @@ function parseOsRelease(content: string): Record<string, string> {
 
 export const isMac = process.platform === "darwin";
 
-export const isLinux = process.platform === "linux";
+// Bun's Android builds (Termux) report "android".
+export const isLinux = process.platform === "linux" || process.platform === "android";
+
+/** Running inside the Termux app on Android. */
+export const isTermux =
+  process.env.TERMUX_VERSION !== undefined || (process.env.PREFIX ?? "").includes("/com.termux/");
 
 /**
  * Check if we're on a Unix-like system that supports ownership

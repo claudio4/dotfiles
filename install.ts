@@ -8,7 +8,7 @@ import { runProfileWithDisplay } from "./internal/display";
 import * as sudo from "./internal/sudo";
 import * as packageManager from "./internal/package-manager";
 import type { ManagerType, PackageManager } from "internal/package-manager/manager";
-import { getSystemPackageManager } from "internal/package-manager/manager";
+import { getSystemPackageManager, resolvePackageName } from "internal/package-manager/manager";
 
 /**
  * CLI configuration parsed from arguments and environment variables
@@ -447,7 +447,7 @@ async function main(): Promise<void> {
       type: manualType,
       install: function (packages) {
         for (const p of packages) {
-          requestedPackages.add(typeof p === "string" ? p : p[manualType] || p.default);
+          requestedPackages.add(resolvePackageName(p, manualType));
         }
         return Promise.resolve();
       },

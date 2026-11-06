@@ -1,17 +1,27 @@
 import { which, spawn } from "bun";
 import { rm } from "fs/promises";
 import { sudo, isEnabled as isSudoEnabled } from "internal/sudo";
-import { markAsErrorHandled } from "internal/utils";
+import { isTermux, markAsErrorHandled } from "internal/utils";
 import { tmpdir } from "os";
 import { join } from "path";
 
-export type ManagerType = "apt" | "dnf" | "zypper" | "pacman" | "brew" | "winget";
+export type ManagerType = "apt" | "dnf" | "zypper" | "pacman" | "brew" | "winget" | "pkg";
 
 /**
  * Allows defining a package` name simply as a string (if common across all systems)
  * or a map if names differ (e.g. { apt: 'python3', winget: 'Python.Python.3' })
  */
 export type PackageDefinition = string | (Partial<Record<ManagerType, string>> & { default: string });
+
+/**
+ * The name of `pkg` for a manager of the given type. Termux's pkg uses the
+ * `apt` name unless the definition gives a `pkg` one.
+ */
+export function resolvePackageName(pkg: PackageDefinition, type: ManagerType): string {
+  if (typeof pkg === "string") return pkg;
+  if (type === "pkg") return pkg.pkg || pkg.apt || pkg.default;
+  return pkg[type] || pkg.default;
+}
 
 export interface PackageManager {
   readonly type: ManagerType;
@@ -127,8 +137,7 @@ abstract class BasePackageManager implements PackageManager {
    * Helper to resolve the specific package name from the definition
    */
   protected resolveName(pkg: PackageDefinition): string {
-    if (typeof pkg === "string") return pkg;
-    return pkg[this.type] || pkg.default;
+    return resolvePackageName(pkg, this.type);
   }
 
   protected async execute(cmd: string[]): Promise<executeOutput> {
@@ -445,6 +454,19 @@ export class WingetManager extends BasePackageManager {
   readonly type = "winget";
 }
 
+/**
+ * Termux's `pkg`, a wrapper around its apt. Termux has no root, so it runs
+ * without sudo, and it refreshes the package lists itself when they are old.
+ * Package names come from the definitions' `pkg` key, then their `apt` key.
+ */
+export class TermuxPkgManager extends BasePackageManager {
+  protected installCommand = ["pkg", "install", "-y"];
+  protected updateCommand = [];
+  protected needsSudo = false;
+  protected needsRefresh = false;
+  readonly type = "pkg";
+}
+
 export function getSystemPackageManager(): PackageManager {
   if (process.platform === "win32") {
     if (which("winget")) return new WingetManager();
@@ -456,6 +478,8 @@ export function getSystemPackageManager(): PackageManager {
     throw new Error("Homebrew not found on macOS system.");
   }
 
+  // Before apt: Termux has apt-get too, but apt as root isn't an option there.
+  if (isTermux && which("pkg")) return new TermuxPkgManager();
   if (which("zypper")) return new ZypperManager();
   if (which("pacman")) return new PacmanManager();
   if (which("dnf")) return new DnfManager();
@@ -557,8 +581,7 @@ export class CachedPackageManager implements PackageManager {
    * Replicates the resolution logic to identify packages before hitting the queue
    */
   private resolveName(pkg: PackageDefinition): string {
-    if (typeof pkg === "string") return pkg;
-    return pkg[this._delegate.type] || pkg.default;
+    return resolvePackageName(pkg, this._delegate.type);
   }
 
   async install(packages: PackageDefinition[], priority: number = 0): Promise<void> {

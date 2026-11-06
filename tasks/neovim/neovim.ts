@@ -13,7 +13,11 @@ class NeovimTask extends BaseTask {
   override async _execute(): Promise<void> {
     let installPromise: Promise<void> | undefined;
     if (!commandExists("nvim")) {
-      installPromise = install(["neovim", "tree-sitter-cli"], InstallPriority.BACKGROUND);
+      installPromise = install(
+        // Termux's tree-sitter package includes the CLI.
+        ["neovim", { pkg: "tree-sitter", default: "tree-sitter-cli" }],
+        InstallPriority.BACKGROUND,
+      );
       markAsErrorHandled(installPromise);
     }
     await mkdir(getConfigHome());
