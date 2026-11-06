@@ -1,5 +1,5 @@
 import { spawn as cmdSpawn } from "internal/cmd";
-import { exists, readdir, rm, stat } from "fs/promises";
+import { exists, readdir, realpath, rm, stat } from "fs/promises";
 
 export interface GitCloneOptions {
   /**
@@ -92,7 +92,8 @@ async function runGit(args: string[], cwd?: string): Promise<{ success: boolean;
 }
 
 /**
- * Check if a directory is a git repository
+ * Check if a directory is the top level of a git repository. A subdirectory
+ * of another repository doesn't count: pulling there would update the parent.
  */
 async function isGitRepo(path: string): Promise<boolean> {
   try {
@@ -105,8 +106,15 @@ async function isGitRepo(path: string): Promise<boolean> {
     return false;
   }
 
-  const result = await runGit(["rev-parse", "--git-dir"], path);
-  return result.success;
+  const result = await runGit(["rev-parse", "--show-toplevel"], path);
+  if (!result.success || result.stdout === "") return false;
+
+  try {
+    const [topLevel, self] = await Promise.all([realpath(result.stdout), realpath(path)]);
+    return topLevel === self;
+  } catch {
+    return false;
+  }
 }
 
 /**
