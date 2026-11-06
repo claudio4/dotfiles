@@ -1,6 +1,10 @@
 {%! if ($.eza) { %}
 function l --wraps=eza
-    eza -lah $argv;
+    if type -q eza
+        eza -lah $argv
+    else
+        command ls -lah $argv
+    end
 end
 {%! } else { %}
 function l --wraps=ls

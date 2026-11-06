@@ -51,11 +51,16 @@ if [ -d "$HOME/.local/bin" ]; then
 fi
 
 {%! if ($.fzf) { %}
-# Load FZF integration
-eval "$(fzf --bash)"
+# Load FZF integration (`fzf --bash` needs fzf 0.48 or newer)
+if command -v fzf >/dev/null 2>&1 && __fzf_init="$(fzf --bash 2>/dev/null)"; then
+    eval "$__fzf_init"
+fi
+unset __fzf_init
 {%! } if ($.zoxide) { %}
 # Load Zoxide integration
-eval "$(zoxide init bash)"
+if command -v zoxide >/dev/null 2>&1; then
+    eval "$(zoxide init bash)"
+fi
 {%! } %}
 
 # Pure prompt from bash-it
@@ -85,7 +90,7 @@ __pure_prompt
 
 # aliases
 {%! if($.eza) { %}
-alias ls="eza"
+command -v eza >/dev/null 2>&1 && alias ls="eza"
 {%! } if($.bat) { %}
-alias cat="bat --decorations never -P"
+command -v bat >/dev/null 2>&1 && alias cat="bat --decorations never -P"
 {%! } %}

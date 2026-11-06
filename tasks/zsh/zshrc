@@ -62,14 +62,12 @@ fi
 
 # Standard plugins can be found in $ZSH/plugins/
 # Custom plugins may be added to $ZSH_CUSTOM/plugins/
-plugins=(
-    git
+plugins=(git)
 {%! if ($.fzf) { %}
-    fzf
+(( $+commands[fzf] )) && plugins+=(fzf)
 {%! } if ($.zoxide) { %}
-    zoxide
+(( $+commands[zoxide] )) && plugins+=(zoxide)
 {%!  } %}
-)
 
 # Set user variables before local profiles are loaded.
 export EDITOR="{% $.nvim ? "nvim" : "vim" %}"
@@ -101,7 +99,7 @@ bindkey -v
 # Aliases
 alias svim="sudo -E vim"
 {%! if ($.bat) { %}
-alias cat="bat --decorations never -P"
+(( $+commands[bat] )) && alias cat="bat --decorations never -P"
 {%! } %}
 alias v="{% $.nvim ? "nvim" : "vim" %}"
 
