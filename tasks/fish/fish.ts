@@ -2,7 +2,8 @@ import { Glob } from "bun";
 import { commandExists, spawn } from "internal/cmd";
 import { copy, mkdir } from "internal/fs";
 import { install, InstallPriority, installWithSystemPackageManager } from "internal/package-manager";
-import { BaseTask, getTask, isTaskRegistered, TaskStatus } from "internal/task";
+import { getShellEnv } from "internal/shell-env";
+import { BaseTask, isTaskRegistered } from "internal/task";
 import { renderTemplateToFile } from "internal/template";
 import { getConfigHome, getDataHome } from "internal/user";
 import { isWSL, markAsErrorHandled } from "internal/utils";
@@ -35,6 +36,7 @@ class FishTask extends BaseTask {
     const modernUtils = await isTaskRegistered("modern-utils");
 
     const vars: any = {
+      ...(await getShellEnv()),
       wsl: isWSL(),
       bat: commandExists("bat") || modernUtils,
       eza: commandExists("eza") || modernUtils,
@@ -66,11 +68,6 @@ class FishTask extends BaseTask {
     }
 
     await Promise.all(condFilesPromises);
-
-    const homebrew = await getTask("homebrew");
-    if (homebrew && homebrew.getInfo().status !== TaskStatus.Unregistered) {
-      vars.homebrew = homebrew.options!.homebrewPath;
-    }
 
     this.setMessage("Apply template files");
     const templatesDir = join(import.meta.dir, "templates");

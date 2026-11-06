@@ -35,6 +35,17 @@ if [ -z "${HOMEBREW_PREFIX}" ]; then
 fi
 {%! } %}
 
+{%! if ($.goPath) { %}
+# Go
+export GOPATH="{% $.goPath %}"
+case ":$PATH:" in *":$GOPATH/bin:"*) ;; *) export PATH="$GOPATH/bin:$PATH" ;; esac
+{%! } if ($.cargoHome) { %}
+# Rust
+export CARGO_HOME="{% $.cargoHome %}"
+export RUSTUP_HOME="{% $.rustupHome %}"
+case ":$PATH:" in *":$CARGO_HOME/bin:"*) ;; *) export PATH="$CARGO_HOME/bin:$PATH" ;; esac
+{%! } %}
+
 if [ -d "$HOME/.local/bin" ]; then
     export PATH="$HOME/.local/bin:$PATH"
 fi

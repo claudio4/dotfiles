@@ -9,6 +9,7 @@ import { join } from "node:path";
 class GoTask extends BaseTask {
   override id = "go";
   options = {
+    /** Set GOPATH and PATH in ~/.profile and in the bash, zsh and fish configs */
     addToDotProfile: true,
     goPath: join(getDataHome(), "go"),
   };

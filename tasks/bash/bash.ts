@@ -1,5 +1,6 @@
 import { commandExists, which } from "internal/cmd";
-import { BaseTask, getTask, isTaskRegistered, TaskStatus, taskWillRun } from "internal/task";
+import { getShellEnv, type ShellEnv } from "internal/shell-env";
+import { BaseTask, getTask, isTaskRegistered, taskWillRun } from "internal/task";
 import { compileTemplateFromFile, renderTemplateToFile } from "internal/template";
 import { getConfigHome, getHome } from "internal/user";
 import { isWSL } from "internal/utils";
@@ -14,16 +15,16 @@ class BashTask extends BaseTask {
   override async _execute(): Promise<void> {
     const modernUtils = await isTaskRegistered("modern-utils");
 
-    const vars: {
+    const vars: ShellEnv & {
       bat: boolean;
       configHome: string;
       eza: boolean;
       fish?: string;
       fzf: boolean;
-      homebrew?: string;
       wsl: boolean;
       zoxide: boolean;
     } = {
+      ...(await getShellEnv()),
       configHome: getConfigHome(),
       wsl: isWSL(),
       bat: commandExists("bat") || modernUtils,
@@ -48,11 +49,6 @@ class BashTask extends BaseTask {
           }
         }
       }
-    }
-
-    const homebrew = await getTask("homebrew");
-    if (homebrew && homebrew.getInfo().status !== TaskStatus.Unregistered) {
-      vars.homebrew = homebrew.options!.homebrewPath;
     }
 
     this.setMessage("Create .bashrc");

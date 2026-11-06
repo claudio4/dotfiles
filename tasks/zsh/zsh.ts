@@ -3,7 +3,8 @@ import { ensureGit } from "tasks/git/git";
 import { copy, mkdir, touch } from "internal/fs";
 import { gitClone } from "internal/git-clone";
 import { InstallPriority, installWithSystemPackageManager } from "internal/package-manager";
-import { BaseTask, getTask, isTaskRegistered, TaskStatus } from "internal/task";
+import { getShellEnv } from "internal/shell-env";
+import { BaseTask, isTaskRegistered } from "internal/task";
 import { renderTemplateToFile } from "internal/template";
 import { getCacheHome, getConfigHome, getDataHome, getHome, getStateHome, getUserName, setShell } from "internal/user";
 import { isWSL, markAsErrorHandled } from "internal/utils";
@@ -55,6 +56,7 @@ class ZshTask extends BaseTask {
 
     const modernUtils = await isTaskRegistered("modern-utils");
     const vars: any = {
+      ...(await getShellEnv()),
       wsl: isWSL(),
       bat: commandExists("bat") || modernUtils,
       eza: commandExists("eza") || modernUtils,
@@ -62,11 +64,6 @@ class ZshTask extends BaseTask {
       zoxide: commandExists("zoxide") || modernUtils,
       nvim: commandExists("nvim") || (await isTaskRegistered("neovim")),
     };
-
-    const homebrew = await getTask("homebrew");
-    if (homebrew && homebrew.getInfo().status !== TaskStatus.Unregistered) {
-      vars.homebrew = homebrew.options!.homebrewPath;
-    }
 
     await renderTemplateToFile(join(import.meta.dir, "zshrc"), join(getHome(), ".zshrc"), vars);
 

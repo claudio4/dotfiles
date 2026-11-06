@@ -15,10 +15,19 @@ if not set --query HOMEBREW_PREFIX
     end
 end
 
-{%! } if ($.go) { %}
+{%! } if ($.goPath) { %}
+set --global --export GOPATH "{% $.goPath %}"
+fish_add_path --global --path $GOPATH/bin
+
+{%! } else if ($.go) { %}
 if set --query GOPATH
     fish_add_path --global --path $GOPATH/bin
 end
+
+{%! } if ($.cargoHome) { %}
+set --global --export CARGO_HOME "{% $.cargoHome %}"
+set --global --export RUSTUP_HOME "{% $.rustupHome %}"
+fish_add_path --global --path $CARGO_HOME/bin
 
 {%! } %}
 

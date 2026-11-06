@@ -72,6 +72,7 @@ async function downloadRustupInit(cacheDir: string): Promise<string> {
 class RustTask extends BaseTask {
   override id = "rust";
   options = {
+    /** Set CARGO_HOME, RUSTUP_HOME and PATH in ~/.profile and in the bash, zsh and fish configs */
     addToDotProfile: true,
     toolchain: "stable",
     cargoHome: join(getDataHome(), "cargo"),
