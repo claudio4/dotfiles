@@ -15,6 +15,7 @@ import {
   type RepositoryDefinition,
 } from "internal/package-manager/manager";
 import { BaseTask, TaskError, TaskStatus } from "internal/task";
+import { markAsErrorHandled } from "internal/utils";
 
 class HomebrewTask extends BaseTask {
   override id = "homebrew";
@@ -52,6 +53,9 @@ class HomebrewTask extends BaseTask {
     }).then((err?) => {
       if (err) throw err;
     });
+    // Only installs through brew need to see a failed setup; with none waiting,
+    // an unhandled rejection would end the whole run.
+    markAsErrorHandled(lockingPromise);
 
     const wrapperPm: PackageManager = {
       type: "brew",
