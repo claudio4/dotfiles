@@ -101,10 +101,29 @@ class FishTask extends BaseTask {
 
     const fishPluginsCopy = await copy(join(taskFilesDir, "fish_plugins"), join(fishConfigDir, "fish_plugins"));
 
-    if (!fishPluginsCopy.changed) return;
+    // Compare with what fisher reports as installed, not only with whether the
+    // file changed: if an earlier `fisher update` failed, the file is already
+    // in place and would otherwise never be applied.
+    if (!fishPluginsCopy.changed && (await this.pluginsInstalled(join(taskFilesDir, "fish_plugins")))) return;
     this.setMessage("Install fish plugins");
 
     await spawn(["fish", "-c", "fisher update"]);
+  }
+
+  /** Whether fisher's installed plugins match the plugin list file. */
+  private async pluginsInstalled(pluginsFile: string): Promise<boolean> {
+    const parse = (text: string) =>
+      new Set(
+        text
+          .split("\n")
+          .map((l) => l.trim().toLowerCase())
+          .filter((l) => l !== "" && !l.startsWith("#")),
+      );
+    const wanted = parse(await Bun.file(pluginsFile).text());
+    const result = await spawn(["fish", "-c", "printf '%s\\n' $_fisher_plugins"], { throwOnError: false });
+    if (result.exitCode !== 0) return false;
+    const installed = parse(result.stdout);
+    return wanted.size === installed.size && [...wanted].every((p) => installed.has(p));
   }
 }
 

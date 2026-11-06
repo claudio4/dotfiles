@@ -1,6 +1,9 @@
 import { addToCurrentPATH, commandExists, spawn } from "internal/cmd";
 import { ensureGit } from "tasks/git/git";
-import { mkdir } from "internal/fs";
+import { mkdir, touch } from "internal/fs";
+import { getStateHome } from "internal/user";
+import { exists, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { gitClone } from "internal/git-clone";
 import { arePackageManagersLocked, overrideDefaultPackageManager } from "internal/package-manager";
 import {
@@ -73,7 +76,12 @@ class HomebrewTask extends BaseTask {
       this.skip("Package managers are disabled (--disable-package-manager)");
     }
 
-    if (commandExists("brew")) {
+    // Present from the clone until the first `brew update` succeeds, so a
+    // failed setup is finished on the next run instead of looking installed.
+    const setupPending = join(getStateHome(), "dotfiles", "homebrew-setup-pending");
+    const resumingSetup = await exists(setupPending);
+
+    if (commandExists("brew") && !resumingSetup) {
       this.setMessage("Homebrew already installed");
       return;
     }
@@ -86,6 +94,8 @@ class HomebrewTask extends BaseTask {
       await ensureGit();
     }
 
+    await touch(setupPending);
+
     this.setMessage("Clone repository");
     const cloneResult = await gitClone({
       url: this.options.homebrewUrl,
@@ -94,10 +104,12 @@ class HomebrewTask extends BaseTask {
     });
 
     addToCurrentPATH(`${this.options.homebrewPath}/bin`);
-    if (!cloneResult.changed) return;
+    if (cloneResult.changed || resumingSetup) {
+      this.setMessage("Install homebrew");
+      await spawn([`${this.options.homebrewPath}/bin/brew`, "update", "--force", "--quiet"]);
+    }
 
-    this.setMessage("Install homebrew");
-    await spawn([`${this.options.homebrewPath}/bin/brew`, "update", "--force", "--quiet"]);
+    await rm(setupPending, { force: true });
   }
 
   override _execute(): Promise<void> {

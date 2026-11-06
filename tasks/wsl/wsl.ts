@@ -51,20 +51,13 @@ class WSLTask extends BaseTask {
 
     await touch(join(getHome(), ".profile"));
 
-    let sshAgentServicePromise;
+    let serviceChanged = false;
     if (vars.systemd) {
       const sshAgentFile = await copy(
         join(import.meta.dir, "wsl-ssh-agent.service"),
         join(getHome(), ".config", "systemd", "user", "wsl-ssh-agent.service"),
       );
-
-      if (sshAgentFile.changed) {
-        this.setMessage("Enable SSH agent");
-        // Reload systemd daemon so it detects the new service and enable it
-        sshAgentServicePromise =
-          $`systemctl --user daemon-reload && systemctl --user enable --now wsl-ssh-agent.service`.quiet();
-        markAsErrorHandled(sshAgentServicePromise);
-      }
+      serviceChanged = sshAgentFile.changed;
     }
 
     this.setMessage("Download npiperelay");
@@ -73,10 +66,32 @@ class WSLTask extends BaseTask {
     this.setMessage("Install socat");
     await socatPromise;
 
-    if (sshAgentServicePromise) {
-      this.setMessage("Enable SSH Agent");
-      await sshAgentServicePromise;
+    // Only now: the service runs socat and npiperelay, and starting it before
+    // they exist makes it fail until systemd's start limit gives up on it.
+    if (vars.systemd) {
+      await this.ensureSshAgentService(serviceChanged);
     }
+  }
+
+  /**
+   * Enables and (re)starts the SSH agent service when its unit changed, or
+   * when it isn't enabled and running (say, an earlier run failed here).
+   */
+  private async ensureSshAgentService(unitChanged: boolean): Promise<void> {
+    const service = "wsl-ssh-agent.service";
+    if (unitChanged) {
+      await $`systemctl --user daemon-reload`.quiet();
+    }
+
+    const enabled = (await $`systemctl --user is-enabled --quiet ${service}`.nothrow().quiet()).exitCode === 0;
+    const active = (await $`systemctl --user is-active --quiet ${service}`.nothrow().quiet()).exitCode === 0;
+    if (!unitChanged && enabled && active) return;
+
+    this.setMessage("Enable SSH agent");
+    // Clear an earlier failure so the start limit doesn't block this start.
+    await $`systemctl --user reset-failed ${service}`.nothrow().quiet();
+    await $`systemctl --user enable ${service}`.quiet();
+    await $`systemctl --user restart ${service}`.quiet();
   }
 
   async installNpiperelay(): Promise<void> {
