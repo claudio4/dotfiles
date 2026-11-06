@@ -6,6 +6,7 @@ import { existsSync } from "fs";
 import { Profile } from "./internal/profile";
 import { runProfileWithDisplay } from "./internal/display";
 import * as sudo from "./internal/sudo";
+import { removeFromEnvironment, removeOptionFromCommandLine } from "./internal/proc-scrub";
 import * as packageManager from "./internal/package-manager";
 import type { ManagerType, PackageManager } from "internal/package-manager/manager";
 import { getSystemPackageManager, resolvePackageName } from "internal/package-manager/manager";
@@ -357,10 +358,16 @@ function promptPassword(message: string): Promise<string> {
 async function main(): Promise<void> {
   const config = parseCliConfig();
 
-  // The password is now held in config only: drop it from the environment so
-  // spawned children (which all inherit process.env) and /proc readers can't
-  // see it.
-  delete process.env.DOTFILES_SUDO_PASSWORD;
+  // The password is now held in config only: drop it from the environment,
+  // so neither children (all spawned with env: process.env) nor readers of
+  // /proc/<pid>/environ see it, and from the arguments, which any user can
+  // read in /proc/<pid>/cmdline (ps).
+  if (!removeFromEnvironment("DOTFILES_SUDO_PASSWORD")) {
+    console.warn("Warning: could not remove DOTFILES_SUDO_PASSWORD from /proc/self/environ.");
+  }
+  if (!removeOptionFromCommandLine("sudo-password", "S", "shv")) {
+    console.warn("Warning: could not remove the --sudo-password value from /proc/self/cmdline.");
+  }
 
   // Handle help and version
   if (config.showHelp) {

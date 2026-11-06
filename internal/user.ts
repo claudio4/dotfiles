@@ -93,7 +93,7 @@ export function getUserName(): string {
 
   if (!isWindows) {
     // Asks the user database by uid, so it works with no environment at all.
-    const proc = Bun.spawnSync(["id", "-un"], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+    const proc = Bun.spawnSync(["id", "-un"], { env: process.env, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
     const name = proc.stdout.toString().trim();
     if (proc.exitCode === 0 && name) return name;
   }

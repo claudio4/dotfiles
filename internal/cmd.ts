@@ -69,6 +69,11 @@ export interface SpawnOptions<In extends Spawn.Writable> extends Omit<
 /**
  * Wrapper around Bun.spawn that returns the exit code, stdout, and stderr.
  *
+ * Always passes `env: process.env`. Do the same when calling Bun.spawn or
+ * Bun.spawnSync directly: without it they pass the environment as it was at
+ * startup, ignoring later changes such as PATH additions or a removed
+ * password (see internal/proc-scrub.ts).
+ *
  * @param command The command to spawn as an array (e.g., ["ls", "-la"])
  * @param options Spawn options, including throwOnError (defaults to true)
  * @returns Promise resolving to SpawnResult with exitCode, stdout, and stderr

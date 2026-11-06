@@ -29,6 +29,7 @@ export async function getDistroFamily(): Promise<string[]> {
   //  Try lsb_release command (common on Debian/Ubuntu systems)
   try {
     const proc = Bun.spawn(["lsb_release", "-si"], {
+      env: process.env,
       stdout: "pipe",
       stderr: "ignore",
     });

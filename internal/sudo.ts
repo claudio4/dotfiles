@@ -104,6 +104,7 @@ export async function needsPassword(method: BecomeMethod = "sudo"): Promise<bool
     case "sudo": {
       // sudo -n (non-interactive) will fail if a password is required
       const proc = spawn(["sudo", "-n", "true"], {
+        env: process.env,
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
@@ -115,6 +116,7 @@ export async function needsPassword(method: BecomeMethod = "sudo"): Promise<bool
     case "doas": {
       // doas -n (non-interactive) will fail if a password is required
       const proc = spawn(["doas", "-n", "true"], {
+        env: process.env,
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
@@ -141,7 +143,13 @@ export async function needsPassword(method: BecomeMethod = "sudo"): Promise<bool
 export function keepAlive(intervalMs: number = 60_000): () => void {
   const timer = setInterval(() => {
     if (!isModuleEnabled) return;
-    const proc = spawn(["sudo", "-n", "-v"], { stdin: "ignore", stdout: "ignore", stderr: "ignore", timeout: 10_000 });
+    const proc = spawn(["sudo", "-n", "-v"], {
+      env: process.env,
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
+      timeout: 10_000,
+    });
     proc.exited.catch(() => {});
   }, intervalMs);
   timer.unref();
