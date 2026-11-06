@@ -338,14 +338,36 @@ export interface EnsureLineResult {
   added: boolean;
 }
 
+const pathLocks = new Map<string, Promise<unknown>>();
+
+/**
+ * Runs `fn` once every earlier call for the same path has settled, so
+ * read-modify-write cycles on one file don't overwrite each other.
+ */
+function withPathLock<T>(path: string, fn: () => Promise<T>): Promise<T> {
+  const key = resolve(path);
+  const run = (pathLocks.get(key) ?? Promise.resolve()).then(fn, fn);
+  const tail = run.catch(() => {});
+  pathLocks.set(key, tail);
+  tail.then(() => {
+    if (pathLocks.get(key) === tail) pathLocks.delete(key);
+  });
+  return run;
+}
+
 /**
  * Idempotently ensures a line exists in a file
  * Creates the file if it doesn't exist
  */
-export async function ensureLine(
+export function ensureLine(path: string, line: string, options: EnsureLineOptions = {}): Promise<EnsureLineResult> {
+  // Tasks run concurrently and several edit ~/.profile.
+  return withPathLock(path, () => ensureLineUnlocked(path, line, options));
+}
+
+async function ensureLineUnlocked(
   path: string,
   line: string,
-  options: EnsureLineOptions = {},
+  options: EnsureLineOptions,
 ): Promise<EnsureLineResult> {
   const { position = "end", search } = options;
 
