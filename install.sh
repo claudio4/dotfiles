@@ -109,6 +109,11 @@ if [ -z "$BUN" ]; then
 
     TARGET="bun-${OS_TAG}-${ARCH_TAG}"
 
+    # Termux runs on Android's libc, not glibc, so it needs Bun's Android build.
+    if [ "$OS_TAG" = "linux" ] && [ "$(uname -o 2>/dev/null)" = "Android" ]; then
+        TARGET="${TARGET}-android"
+    fi
+
     # The regular x64 build needs AVX2; older CPUs need the baseline build.
     if [ "$ARCH_TAG" = "x64" ]; then
         HAS_AVX2=1
