@@ -40,7 +40,9 @@ class BashTask extends BaseTask {
         // if the fish task runs, we wait for it and we check again for the fish binary.
         const fishTask = await getTask("fish");
         if (fishTask && taskWillRun(fishTask)) {
-          const fishFinishedSuccessfully = await this.runDependency(fishTask, true);
+          // A failed fish task must not leave the user without a .bashrc:
+          // write it without the hand-off to fish instead.
+          const fishFinishedSuccessfully = await this.runDependency(fishTask, true).catch(() => false);
           if (fishFinishedSuccessfully) {
             fishPath = which("fish");
             if (fishPath) {
