@@ -8,9 +8,11 @@ import { mkdir } from "./fs";
  * - `{%! code %}`: Logic block - executes arbitrary code (e.g., loops, conditionals)
  * - `{% expression %}`: Output block - evaluates expression and appends to output
  *   (null/undefined render as empty, never the literal "undefined")
- * - Plain text: Appended to output as-is
+ * - `{%%`: a literal `{%` in the text
+ * - Plain text: Appended to output as-is, including any `%}` outside a tag
  *
- * Logic blocks that are alone on a line (with only whitespace) will consume their line break.
+ * A logic block that is alone on its line (only whitespace and other logic
+ * blocks around it) also consumes the line break that follows it.
  *
  * Security posture: templates compile to functions with full process
  * privileges — treat template files as code and review them like code. Only
@@ -19,6 +21,7 @@ import { mkdir } from "./fs";
  *
  * @param template - Template string to compile
  * @returns Function that accepts context object `$` and returns rendered string
+ * @throws If a tag is never closed
  *
  * @example
  * const fn = compileTemplate("Hello {% $.name %}!");
@@ -29,71 +32,66 @@ import { mkdir } from "./fs";
  * fn({ items: [1, 2, 3] }); // "123"
  */
 export function compileTemplate(template: string): (context: any) => string {
-  // Split by: 1. Closing tag, 2. Logic tag ({%!), 3. Output tag ({%)
-  // Order matters: '{%!' must come before '{%' in regex
-  const parts = template.split(/(%\}|\{%!|\{%)/);
-
   let body = 'let out = "";\n';
-  let mode = "text";
-  let previousTextPart = "";
-  let isStandaloneLogicBlock = false;
+  let text = "";
+  // Whether the current line has produced text or output so far. A logic
+  // block on such a line is not standalone and keeps the line break after it.
+  let lineHasContent = false;
 
-  for (let i = 0; i < parts.length; i++) {
-    const part = parts[i];
+  const addText = (part: string) => {
+    text += part;
+    const lastNewline = part.lastIndexOf("\n");
+    if (lastNewline !== -1) lineHasContent = part.slice(lastNewline + 1).trim() !== "";
+    else if (part.trim() !== "") lineHasContent = true;
+  };
+  const flushText = () => {
+    if (text) body += `out += ${JSON.stringify(text)};\n`;
+    text = "";
+  };
 
-    if (part === "{%!") {
-      // Check if the previous text part makes this logic block "standalone"
-      // (i.e., only whitespace from the last newline to this tag)
-      const lastNewlineIndex = previousTextPart.lastIndexOf("\n");
-      if (lastNewlineIndex === -1) {
-        // No newline yet - check if we're at the start and only have whitespace
-        isStandaloneLogicBlock = previousTextPart.trim() === "";
-      } else {
-        // Check if everything after the last newline is whitespace
-        const afterNewline = previousTextPart.slice(lastNewlineIndex + 1);
-        isStandaloneLogicBlock = afterNewline.trim() === "";
+  let pos = 0;
+  while (pos < template.length) {
+    const open = template.indexOf("{%", pos);
+    if (open === -1) {
+      addText(template.slice(pos));
+      break;
+    }
+    addText(template.slice(pos, open));
+
+    if (template[open + 2] === "%") {
+      // `{%%` escapes a literal `{%`
+      addText("{%");
+      pos = open + 3;
+      continue;
+    }
+
+    const isLogic = template[open + 2] === "!";
+    const codeStart = open + (isLogic ? 3 : 2);
+    const close = template.indexOf("%}", codeStart);
+    if (close === -1) {
+      const line = template.slice(0, open).split("\n").length;
+      throw new Error(`Unclosed template tag on line ${line} (write {%% for a literal {%)`);
+    }
+    const code = template.slice(codeStart, close);
+    pos = close + 2;
+    flushText();
+
+    if (isLogic) {
+      body += `${code}\n`;
+      if (!lineHasContent) {
+        // Standalone: drop the rest of the line if it is only whitespace
+        const rest = template.slice(pos).match(/^[ \t]*\r?\n/);
+        if (rest) pos += rest[0].length;
       }
-      mode = "logic";
-      continue;
-    }
-
-    if (part === "{%") {
-      mode = "output";
-      isStandaloneLogicBlock = false; // Output blocks don't consume newlines
-      continue;
-    }
-
-    if (part === "%}") {
-      // If this was a standalone logic block, check if next part starts with whitespace + newline
-      if (mode === "logic" && isStandaloneLogicBlock && i + 1 < parts.length) {
-        const nextPart = parts[i + 1];
-        // Check if next part starts with optional whitespace followed by newline
-        const match = nextPart.match(/^[ \t]*\r?\n/);
-        if (match) {
-          // Strip the matched whitespace and newline from the next part
-          parts[i + 1] = nextPart.slice(match[0].length);
-        }
-      }
-      mode = "text";
-      isStandaloneLogicBlock = false;
-      continue;
-    }
-
-    if (mode === "text") {
-      // Standard text: append as string
-      if (part) body += `out += ${JSON.stringify(part)};\n`;
-      previousTextPart = part;
-    } else if (mode === "output") {
-      // Output: append evaluated result
-      body += `out += (${part} ?? "");\n`;
-    } else if (mode === "logic") {
-      // Logic: execute raw code
-      body += `${part}\n`;
+    } else {
+      body += `out += (${code} ?? "");\n`;
+      lineHasContent = true;
     }
   }
+  flushText();
 
   body += "return out;";
-  return new Function("$", body);
+  return new Function("$", body) as (context: any) => string;
 }
 
 /**
