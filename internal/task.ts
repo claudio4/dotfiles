@@ -400,19 +400,26 @@ export abstract class BaseTask implements Task {
       }
 
       if (err instanceof TaskError) {
+        // A dependency failed (runDependency already wrapped it for this
+        // task): this task didn't fail itself, it couldn't run.
+        if (err instanceof TaskDependencyError && err.taskId === this.id) {
+          this._error = err;
+          this._skipReason = { type: "dependency-failed", dependency: err.dependencyId };
+          this.updateStatus(TaskStatus.Skipped);
+          throw err;
+        }
+
         if (err.taskId === this.id) {
           this._error = err;
           this.updateStatus(TaskStatus.Failed);
           throw err;
         }
 
-        let dErr;
-        if (err instanceof TaskDependencyError) {
-          dErr = new TaskDependencyError(this.id, err.dependencyId, err);
-        } else {
-          dErr = new TaskDependencyError(this.id, err.taskId, err);
-        }
+        // Another task's error, from awaiting its run() directly
+        const dependencyId = err instanceof TaskDependencyError ? err.dependencyId : err.taskId;
+        const dErr = new TaskDependencyError(this.id, dependencyId, err);
         this._error = dErr;
+        this._skipReason = { type: "dependency-failed", dependency: dependencyId };
         this.updateStatus(TaskStatus.Skipped);
         throw dErr;
       }
@@ -440,8 +447,9 @@ export abstract class BaseTask implements Task {
     // Waiting on a task that is already (indirectly) waiting on us would hang.
     const cycle = findWaitPath(task, this);
     if (cycle) {
+      // This task fails; the others in the cycle are skipped as its dependents.
       const ids = [this, ...cycle].map((t) => t.id).join(" -> ");
-      throw new TaskDependencyError(this.id, task.id, new TaskError(task.id, `circular dependency detected: ${ids}`));
+      throw new TaskError(this.id, `circular dependency detected: ${ids}`);
     }
 
     // Record the wait before starting the dependency: run() executes it
