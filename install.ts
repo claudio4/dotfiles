@@ -8,6 +8,7 @@ import { runProfileWithDisplay } from "./internal/display";
 import * as sudo from "./internal/sudo";
 import { removeFromEnvironment, removeOptionFromCommandLine } from "./internal/proc-scrub";
 import * as packageManager from "./internal/package-manager";
+import { commandExists } from "./internal/cmd";
 import type { ManagerType, PackageManager } from "internal/package-manager/manager";
 import { getSystemPackageManager, resolvePackageName } from "internal/package-manager/manager";
 
@@ -29,27 +30,45 @@ interface CLIConfig {
 const VERSION = "3.0.0";
 
 /**
+ * A mistake in how the installer was invoked: reported as one line plus a
+ * pointer to --help, without a stack trace.
+ */
+class UsageError extends Error {}
+
+/**
  * Parse CLI arguments and environment variables
  */
 function parseCliConfig(): CLIConfig {
   const args = process.argv.slice(2);
 
   // Parse arguments
-  const { values, positionals } = parseArgs({
-    args,
-    options: {
-      profile: { type: "string", short: "p" },
-      sudo: { type: "boolean", short: "s" },
-      "sudo-password": { type: "string", short: "S" },
-      "disable-package-manager": { type: "boolean" },
-      disable: { type: "string", multiple: true, short: "d" },
-      "profile-option": { type: "string", multiple: true, short: "P" },
-      "task-option": { type: "string", multiple: true, short: "T" },
-      help: { type: "boolean", short: "h" },
-      version: { type: "boolean", short: "v" },
-    },
-    allowPositionals: true,
-  });
+  const parse = () =>
+    parseArgs({
+      args,
+      options: {
+        profile: { type: "string", short: "p" },
+        sudo: { type: "boolean", short: "s" },
+        "sudo-password": { type: "string", short: "S" },
+        "disable-package-manager": { type: "boolean" },
+        disable: { type: "string", multiple: true, short: "d" },
+        "profile-option": { type: "string", multiple: true, short: "P" },
+        "task-option": { type: "string", multiple: true, short: "T" },
+        help: { type: "boolean", short: "h" },
+        version: { type: "boolean", short: "v" },
+      },
+      allowPositionals: true,
+    });
+  let parsed: ReturnType<typeof parse>;
+  try {
+    parsed = parse();
+  } catch (err: any) {
+    // Unknown flags, missing values and the like (ERR_PARSE_ARGS_*)
+    if (typeof err?.code === "string" && err.code.startsWith("ERR_PARSE_ARGS_")) {
+      throw new UsageError(err.message);
+    }
+    throw err;
+  }
+  const { values, positionals } = parsed;
 
   // Parse environment variables
   const envProfile = process.env.DOTFILES_PROFILE;
@@ -407,6 +426,15 @@ async function main(): Promise<void> {
 
   // Configure sudo
   if (config.enableSudo) {
+    // Without this, a missing binary surfaces as a spawn ENOENT stack trace,
+    // or, with a password, as "sudo rejected the password".
+    if (!commandExists("sudo")) {
+      console.error("Error: sudo was requested, but the sudo command is not installed or not on PATH.");
+      console.error(
+        "Hint: Run without -s, -S, DOTFILES_ENABLE_SUDO and DOTFILES_SUDO_PASSWORD to skip privileged steps.",
+      );
+      process.exit(1);
+    }
     sudo.enable();
     if (config.sudoPassword) {
       sudo.setDefaultPassword(config.sudoPassword);
@@ -499,4 +527,14 @@ async function main(): Promise<void> {
 }
 
 // Run the CLI
-main();
+main().catch((err) => {
+  if (err instanceof UsageError) {
+    console.error(`Error: ${err.message}`);
+    console.error(`Run 'bun install.ts --help' for usage.`);
+    process.exit(2);
+  }
+  // Anything else is a bug or a failure nothing anticipated: keep the stack.
+  console.error("Error: the installer stopped unexpectedly:");
+  console.error(err);
+  process.exit(1);
+});
