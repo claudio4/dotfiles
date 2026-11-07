@@ -1,4 +1,4 @@
-import { commandExists, which } from "internal/cmd";
+import { commandExists } from "internal/cmd";
 import { ensureGit } from "tasks/git/git";
 import { copy, mkdir, touch } from "internal/fs";
 import { gitClone } from "internal/git-clone";
@@ -6,10 +6,10 @@ import { InstallPriority, installWithSystemPackageManager } from "internal/packa
 import { getShellEnv } from "internal/shell-env";
 import { BaseTask, isTaskRegistered } from "internal/task";
 import { renderTemplateToFile } from "internal/template";
-import { getCacheHome, getConfigHome, getDataHome, getHome, getStateHome, getUserName, setShell } from "internal/user";
+import { getCacheHome, getConfigHome, getDataHome, getHome, getStateHome, setShell } from "internal/user";
 import { isWSL, markAsErrorHandled } from "internal/utils";
 import { join } from "node:path";
-import { sudo, isEnabled as isSudoEnabled } from "internal/sudo";
+import { isEnabled as isSudoEnabled } from "internal/sudo";
 
 class ZshTask extends BaseTask {
   override id = "zsh";

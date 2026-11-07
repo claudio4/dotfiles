@@ -1,4 +1,4 @@
-import { cp, exists, lstat, open, readdir, readFile, readlink, rm, symlink } from "fs/promises";
+import { cp, exists, lstat, open, readdir, readlink, rm, symlink } from "fs/promises";
 import { mkdir as fsMkdir } from "fs/promises";
 import { stat } from "fs/promises";
 import { chown as fsChown } from "fs/promises";

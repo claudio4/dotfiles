@@ -4,7 +4,7 @@ import { copy } from "internal/fs";
 import { gitClone } from "internal/git-clone";
 import { installWithSystemPackageManager, InstallPriority } from "internal/package-manager";
 import { BaseTask } from "internal/task";
-import { getConfigHome, getHome } from "internal/user";
+import { getConfigHome } from "internal/user";
 import { markAsErrorHandled } from "internal/utils";
 import { join } from "node:path";
 

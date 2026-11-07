@@ -5,9 +5,8 @@ import { install, InstallPriority, installWithSystemPackageManager } from "inter
 import { getShellEnv } from "internal/shell-env";
 import { BaseTask, isTaskRegistered } from "internal/task";
 import { renderTemplateToFile } from "internal/template";
-import { getConfigHome, getDataHome } from "internal/user";
+import { getConfigHome } from "internal/user";
 import { isWSL, markAsErrorHandled } from "internal/utils";
-import { exists, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 /** Fisher release to install. Keep in sync with the fisher line in files/fish_plugins. */

@@ -1,5 +1,4 @@
 import { commandExists, spawn } from "internal/cmd";
-import { mkdir } from "internal/fs";
 import {
   addRepositoryToSystemPackageManager,
   installWithSystemPackageManager,
@@ -8,7 +7,7 @@ import {
   getSystemPackageManagerType,
 } from "internal/package-manager";
 import { BaseTask } from "internal/task";
-import { isDistro, isWindows, markAsErrorHandled } from "internal/utils";
+import { isWindows, markAsErrorHandled } from "internal/utils";
 import { join } from "node:path";
 
 const ORIGIN_PACKAGE = "brave-origin";

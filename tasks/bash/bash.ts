@@ -1,7 +1,7 @@
 import { commandExists, which } from "internal/cmd";
 import { getShellEnv, type ShellEnv } from "internal/shell-env";
 import { BaseTask, getTask, isTaskRegistered, taskWillRun } from "internal/task";
-import { compileTemplateFromFile, renderTemplateToFile } from "internal/template";
+import { renderTemplateToFile } from "internal/template";
 import { getConfigHome, getHome } from "internal/user";
 import { isWSL } from "internal/utils";
 import { join } from "node:path";
