@@ -482,7 +482,7 @@ async function ensureLineUnlocked(
 }
 
 /**
- * Splits text into lines, dropping empty lies last line.
+ * Splits text into lines, dropping the empty trailing line.
  */
 function splitLines(text: string): string[] {
   const lines = text.split(/\r?\n/);

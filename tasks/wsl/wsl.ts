@@ -106,7 +106,7 @@ class WSLTask extends BaseTask {
     try {
       const response = await fetch(this.options.npiperelayDownloadURL);
       if (!response.ok) {
-        throw new Error(`Failed to npiperelay: ${response.status} ${response.statusText}`);
+        throw new Error(`Failed to download npiperelay: ${response.status} ${response.statusText}`);
       }
 
       await mkdirPromise;

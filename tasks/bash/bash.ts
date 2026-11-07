@@ -9,7 +9,7 @@ import { join } from "node:path";
 class BashTask extends BaseTask {
   override id = "bash";
   options = {
-    /** Wether to redirect interactive sessions to FISH shell if present */
+    /** Whether to redirect interactive sessions to FISH shell if present */
     interactiveToFish: true,
   };
   override async _execute(): Promise<void> {

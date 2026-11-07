@@ -202,13 +202,13 @@ export interface Task {
   removeStatusListener(listener: TaskStatusListener): boolean;
 
   /**
-   * Sets the task status to disabled, prohibiting the task form running.
+   * Sets the task status to disabled, prohibiting the task from running.
    * Disabled tasks will always fail with a TaskDisabledError.
    */
   disable(): void;
 
   /**
-   * Optional settings for the task. They are task dependant.
+   * Optional settings for the task. They are task dependent.
    */
   options?: Record<string, any>;
 }
@@ -434,7 +434,7 @@ export abstract class BaseTask implements Task {
 
   /**
    * Helper to run a dependency and handle skip/failure scenarios
-   * @returns Wether the task run successfully or not
+   * @returns Whether the task ran successfully or not
    */
   protected async runDependency(task: Task, optional: boolean = false): Promise<boolean> {
     // A dependency the profile didn't register is not meant to run. An

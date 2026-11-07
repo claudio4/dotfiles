@@ -41,7 +41,7 @@ class VimTask extends BaseTask {
     });
     markAsErrorHandled(vimPoliglotPromise);
 
-    this.setMessage("Install editoconfig-vim");
+    this.setMessage("Install editorconfig-vim");
     await gitClone({
       url: "https://github.com/editorconfig/editorconfig-vim.git",
       destination: join(packStartFolder, "editorconfig-vim"),

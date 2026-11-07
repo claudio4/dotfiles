@@ -13,7 +13,7 @@ source "{% $.configHome %}/shell/wsl-profile.sh"
 {%! } %}
 
 {%! if ($.fish) { %}
-# Use fish as an itneractive shell isntead of BASH.
+# Use fish as an interactive shell instead of BASH.
 if [[ -z ${BASH_EXECUTION_STRING} && $- == *i* && -x "{% $.fish %}" && $(ps --no-header --pid=$PPID --format=comm) != "fish" ]]; then
 shopt -q login_shell && LOGIN_OPTION='--login' || LOGIN_OPTION=''
 exec "{% $.fish %}" $LOGIN_OPTION

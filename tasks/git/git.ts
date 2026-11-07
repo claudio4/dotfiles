@@ -20,7 +20,7 @@ class GitTask extends BaseTask {
   override async _execute(): Promise<void> {
     let installPromise;
     if (!commandExists("git")) {
-      // we dounble check but this way we are consitent with other tasks
+      // we double check but this way we are consistent with other tasks
       installPromise = ensureGit();
       markAsErrorHandled(installPromise);
     }

@@ -4,7 +4,7 @@ import os from "node:os";
  * Returns the current distro id and  all their up-stream distros.
  * Prefer {@link isDistro} when testing for a specific family.
  *
- * @returns - A list of all disto ids, including current distro and up-streaks (e.j. ["pop", "ubuntu", "debian"])
+ * @returns - A list of all distro ids, including current distro and upstreams (e.g. ["pop", "ubuntu", "debian"])
  */
 export async function getDistroFamily(): Promise<string[]> {
   if (isWindows) return ["windows"];

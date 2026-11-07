@@ -209,7 +209,7 @@ USAGE:
 ARGUMENTS:
     PROFILE                  Name of the profile to run (without .ts extension)
                              If not specified, tries to use machine-{hostname}
-                             (e.j. ${getDefaultProfileName()})
+                             (e.g. ${getDefaultProfileName()})
 
 OPTIONS:
   -p, --profile <NAME>       Select profile by name

@@ -24,7 +24,7 @@ set incsearch
 set foldlevelstart=99
 set foldmethod=indent
 
-" Modern bacspace
+" Modern backspace
 set backspace=indent,eol,start
 
 " Split window behavior

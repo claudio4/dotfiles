@@ -127,7 +127,7 @@
             "ctrl-j": "workspace::ActivatePaneDown"
         }
     },
-    // Panel nagivation
+    // Panel navigation
     {
         "context": "Dock",
         "bindings": {

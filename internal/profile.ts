@@ -19,7 +19,7 @@ export interface ProfileConfig<O> {
 export class Profile<O = undefined> {
   readonly name: string;
   readonly description?: string;
-  // the task that will be run by the profile indexded by their id
+  // the task that will be run by the profile indexed by their id
   tasks: Map<string, Task>;
   options?: O;
   private readonly configurers: ProfileConfigurer<O>[] = [];
@@ -35,7 +35,7 @@ export class Profile<O = undefined> {
   /**
    * Adds a step to run once the options are final (see {@link ProfileConfigurer}).
    * Steps run in the order they were added, a cloned profile's after its parent's.
-   * @returns iteslf to allow chaining
+   * @returns itself to allow chaining
    */
   configure(fn: ProfileConfigurer<O>): this {
     this.configurers.push(fn);
@@ -52,7 +52,7 @@ export class Profile<O = undefined> {
   /**
    * Adds one or more tasks to the Profile.
    * @param task The task to add.
-   * @returns iteslf to allow chaining
+   * @returns itself to allow chaining
    */
   addTask(...task: Task[]): this {
     for (const t of task) {
@@ -63,7 +63,7 @@ export class Profile<O = undefined> {
 
   /**
    * Adds a listener to all tasks in the Profile.
-   * @returns iteslf to allow chaining
+   * @returns itself to allow chaining
    */
   addTaskStatusListener(listener: TaskStatusListener): this {
     for (const task of this.tasks.values()) {
@@ -74,7 +74,7 @@ export class Profile<O = undefined> {
 
   /**
    * Registers all tasks in the Profile.
-   * @returns iteslf to allow chaining
+   * @returns itself to allow chaining
    */
   register(): this {
     for (const task of this.tasks.values()) {
@@ -111,7 +111,7 @@ export class Profile<O = undefined> {
   /**
    * Removes a task from the Profile.
    * @param id the task id
-   * @returns iteslf to allow chaining
+   * @returns itself to allow chaining
    */
   removeTask(id: string): this {
     this.tasks.delete(id);

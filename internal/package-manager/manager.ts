@@ -8,7 +8,7 @@ import { join } from "path";
 export type ManagerType = "apt" | "dnf" | "zypper" | "pacman" | "brew" | "winget" | "pkg";
 
 /**
- * Allows defining a package` name simply as a string (if common across all systems)
+ * Allows defining a package's name simply as a string (if common across all systems)
  * or a map if names differ (e.g. { apt: 'python3', winget: 'Python.Python.3' })
  */
 export type PackageDefinition = string | (Partial<Record<ManagerType, string>> & { default: string });
@@ -265,7 +265,7 @@ export class AptManager extends BasePackageManager {
     try {
       await Promise.all([Bun.write(tmpKeyring, keyringResp), Bun.write(tmpSources, sourcesText)]);
 
-      // we copy the files to their appropriate directories. Use install becaause it also allow to set the mode.
+      // we copy the files to their appropriate directories. Use install because it also allows us to set the mode.
       // The keyring goes first, so a failure never leaves a sources file apt cannot verify.
       const keyResult = await this.execute(["install", "-Dm644", tmpKeyring, keyringPath]);
       if (keyResult.exitCode !== 0) {
@@ -674,7 +674,7 @@ export class CachedPackageManager implements PackageManager {
 
         this._insertAtPriority(task as QueuedTask);
 
-        // Untie the qeue processing to this task.
+        // Untie the queue processing to this task.
         setImmediate(() => {
           markAsErrorHandled(this._processQueue());
         });
@@ -682,7 +682,7 @@ export class CachedPackageManager implements PackageManager {
 
       const inflightEntry: InflightInstall = {
         promise: installPromise,
-        // for aa brief period of time this task misses some properties but
+        // for a brief period of time this task misses some properties but
         // inflightEntry only needs Priority anyway
         task: task as QueuedTask,
       };
@@ -698,7 +698,7 @@ export class CachedPackageManager implements PackageManager {
   }
 
   /**
-   * Inserts a task into the queue at the appropriate posiition given its priority
+   * Inserts a task into the queue at the appropriate position given its priority
    */
   private _insertAtPriority(task: QueuedTask) {
     let insertIndex = this._queue.length;
