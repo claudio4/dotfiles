@@ -306,7 +306,9 @@ export function parseSignedBy(sources: string): string | undefined {
 
 export class DnfManager extends BasePackageManager {
   protected installCommand = ["dnf", "install", "-y"];
-  protected updateCommand = ["dnf", "check-update", "-y"];
+  // Not `check-update`: it exits with 100 whenever updates are available,
+  // which would read as a failure. makecache only refreshes the metadata.
+  protected updateCommand = ["dnf", "makecache"];
   protected needsSudo = true;
   protected needsRefresh = false;
   readonly type = "dnf";
