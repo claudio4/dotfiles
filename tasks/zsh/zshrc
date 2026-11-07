@@ -98,7 +98,9 @@ bindkey -v
 
 # Aliases
 alias svim="sudo -E vim"
-{%! if ($.bat) { %}
+{%! if ($.eza) { %}
+(( $+commands[eza] )) && alias ls="eza"
+{%! } if ($.bat) { %}
 (( $+commands[bat] )) && alias cat="bat --decorations never -P"
 {%! } %}
 alias v="{% $.nvim ? "nvim" : "vim" %}"
