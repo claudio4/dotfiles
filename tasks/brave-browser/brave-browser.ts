@@ -20,7 +20,7 @@ class BraveBrowserTask extends BaseTask {
 
   override async _execute(): Promise<void> {
     let installPromise;
-    if (!commandExists(ORIGIN_PACKAGE)) {
+    if (!(await this.isInstalled())) {
       installPromise = this.install();
       markAsErrorHandled(installPromise);
     }
@@ -28,7 +28,7 @@ class BraveBrowserTask extends BaseTask {
     if (isWindows) {
       this.setMessage("Apply policies");
       const checkReg = await spawn(
-        ["reg", "query", "HKEY_LOCAL_MACHINE\\Software\\Policies\\BraveSoftware\\Brave", "/v", "BraveWalletDisable"],
+        ["reg", "query", "HKEY_LOCAL_MACHINE\\Software\\Policies\\BraveSoftware\\Brave", "/v", "BraveWalletDisabled"],
         { throwOnError: false },
       );
 
@@ -36,12 +36,28 @@ class BraveBrowserTask extends BaseTask {
       if (checkReg.exitCode !== 0) {
         // To apply this policies we need admin rights, which is complicated, so we use regedit
         // but we need to the cmd dance so the elevation prompt appears, otherwise it just fails.
-        await spawn(["cmd", "/c", `regedit ${join(import.meta.dir, "brave-debloat-policies.reg")}`]);
+        // The path is a separate argument so it gets quoted when it contains spaces.
+        await spawn(["cmd", "/c", "regedit", join(import.meta.dir, "brave-debloat-policies.reg")]);
       }
     }
 
     this.setMessage("Install Brave");
     await installPromise;
+  }
+
+  private async isInstalled(): Promise<boolean> {
+    if (!isWindows) return commandExists(ORIGIN_PACKAGE);
+    // Brave puts no command on PATH on Windows, so ask winget instead.
+    try {
+      const result = await spawn(
+        ["winget", "list", "--exact", "--id", WINDOWS_PACKAGE, "--accept-source-agreements"],
+        { throwOnError: false },
+      );
+      return result.exitCode === 0;
+    } catch {
+      // No winget: installing will report that.
+      return false;
+    }
   }
 
   private install() {
