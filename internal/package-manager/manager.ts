@@ -462,6 +462,15 @@ export class BrewManager extends BasePackageManager {
     result.supported = true;
     const { tap } = definition.brew;
 
+    // `brew tap` succeeds whether or not the tap was there, so compare against
+    // the taps brew lists. It shows them lowercased and without the repo's
+    // "homebrew-" prefix.
+    const normalize = (t: string) => t.trim().toLowerCase().replace(/\/homebrew-/, "/");
+    const listed = await this.execute(["brew", "tap"]);
+    if (listed.exitCode === 0 && listed.stdout.split("\n").some((t) => normalize(t) === normalize(tap))) {
+      return result;
+    }
+
     const proc = await this.execute(["brew", "tap", tap]);
     if (proc.exitCode !== 0) {
       throw new PackageManagerError(`Failed to tap ${tap}`, {
