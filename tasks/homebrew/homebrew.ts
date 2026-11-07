@@ -15,12 +15,21 @@ import {
   type RepositoryDefinition,
 } from "internal/package-manager/manager";
 import { BaseTask, TaskError, TaskStatus } from "internal/task";
-import { markAsErrorHandled } from "internal/utils";
+import { isMac, markAsErrorHandled } from "internal/utils";
+
+/**
+ * Homebrew's default prefix: /opt/homebrew on Apple Silicon Macs and
+ * /usr/local on Intel ones. Using it keeps bottles (prebuilt packages) usable.
+ */
+function defaultHomebrewPath(): string {
+  if (!isMac) return "/home/linuxbrew/.linuxbrew";
+  return process.arch === "arm64" ? "/opt/homebrew" : "/usr/local";
+}
 
 class HomebrewTask extends BaseTask {
   override id = "homebrew";
   public options = {
-    homebrewPath: "/home/linuxbrew/.linuxbrew",
+    homebrewPath: defaultHomebrewPath(),
     homebrewUrl: "https://github.com/Homebrew/brew.git",
     // if true, this task will override the default package manager with homebrew
     shouldOverride: true,
@@ -88,6 +97,14 @@ class HomebrewTask extends BaseTask {
     if (commandExists("brew") && !resumingSetup) {
       this.setMessage("Homebrew already installed");
       return;
+    }
+
+    if (this.options.homebrewPath === "/usr/local") {
+      // There Homebrew lives in /usr/local/Homebrew with links into
+      // /usr/local/bin, a layout only its official installer sets up.
+      throw new Error(
+        "On Intel Macs install Homebrew with its official installer (https://brew.sh), then run this again",
+      );
     }
 
     this.setMessage("Create directory");
