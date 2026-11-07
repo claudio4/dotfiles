@@ -5,7 +5,8 @@ import { chown as fsChown } from "fs/promises";
 import { sudo, isEnabled as isSudoEnabled } from "internal/sudo";
 import { resolveGroupId, resolveUserId } from "./user";
 import { isUnixLike } from "./utils";
-import { dirname, basename, join, resolve } from "path";
+import { homedir } from "os";
+import { dirname, basename, join, resolve, relative, isAbsolute } from "path";
 
 export interface CopyOptions {
   /**
@@ -130,24 +131,38 @@ export async function copy(source: string, destination: string, options: CopyOpt
         throw new Error("Ignore patterns are not supported when using sudo fallback");
       }
 
-      const cpArgs = ["-r", "-p", "-f"];
-      cpArgs.push(source, destination);
+      // Directories created below are root-owned; remember where they start.
+      const firstNew = await firstMissingPath(destination);
 
-      const cpResult = await sudo(["cp", ...cpArgs]);
+      // `cp -R src dest` puts a source directory *inside* dest when dest
+      // already is a directory, so copy the directory's contents into dest
+      // instead. cp doesn't create missing parents either.
+      const sourceIsDir = (await stat(source)).isDirectory();
+      const mkdirResult = await sudo(["mkdir", "-p", sourceIsDir ? destination : dirname(destination)]);
+      if (!mkdirResult.success) {
+        throw new Error(`Failed to create directory with sudo: ${mkdirResult.stderr || mkdirResult.stdout}`);
+      }
+
+      // No -p: run as root, it would also copy the source's owner (the user)
+      // onto what may be system paths.
+      const from = sourceIsDir ? `${source.replace(/\/+$/, "")}/.` : source;
+      const cpResult = await sudo(["cp", "-R", "-f", from, destination]);
       if (!cpResult.success) {
         throw new Error(`Failed to copy with sudo: ${cpResult.stderr || cpResult.stdout}`);
       }
 
-      result.created = true;
+      result.created = !destExists;
       result.changed = true;
 
       if (shouldHandleOwnership) {
         await setOwnershipRecursive(destination, owner!);
         result.ownershipChanged = true;
-      } else if (!owner) {
-        // When creating the dir with sude it will be owned by root by default, but the user expects to own it
-        // as they really don't know if sudo was user or not.
-        await setOwnershipRecursive(destination, currentUserOwnerString());
+      } else if (!owner && isInsideHome(destination)) {
+        // sudo leaves the copy owned by root. Inside the home directory the
+        // user expects to own it, as they don't know whether sudo was used.
+        // Elsewhere (/etc, /usr, …) root is the right owner, so it stays.
+        await setOwnershipRecursive(firstNew ?? destination, currentUserOwnerString());
+        result.ownershipChanged = true;
       }
     } else {
       // Not a permission error or sudo not available, rethrow
@@ -157,6 +172,28 @@ export async function copy(source: string, destination: string, options: CopyOpt
   }
 
   return result;
+}
+
+/**
+ * The topmost ancestor of `path` (or `path` itself) that doesn't exist yet,
+ * or undefined when `path` exists.
+ */
+async function firstMissingPath(path: string): Promise<string | undefined> {
+  let missing: string | undefined;
+  let current = resolve(path);
+  while (!(await exists(current))) {
+    missing = current;
+    const parent = dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return missing;
+}
+
+/** Whether `path` is inside the user's home directory. */
+function isInsideHome(path: string): boolean {
+  const rel = relative(homedir(), resolve(path));
+  return rel !== "" && rel !== ".." && !rel.startsWith("../") && !isAbsolute(rel);
 }
 
 /**
