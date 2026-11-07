@@ -4,6 +4,7 @@ import { hostname } from "os";
 import { join } from "path";
 import { existsSync } from "fs";
 import { Profile } from "./internal/profile";
+import { TaskStatus } from "./internal/task";
 import { runProfileWithDisplay } from "./internal/display";
 import * as sudo from "./internal/sudo";
 import { removeFromEnvironment, removeOptionFromCommandLine } from "./internal/proc-scrub";
@@ -520,7 +521,7 @@ async function main(): Promise<void> {
   }
 
   // Check if any tasks failed
-  const failedTask = profile.tasks.values().find((t) => t.status === "failed");
+  const failedTask = profile.tasks.values().find((t) => t.status === TaskStatus.Failed);
   if (failedTask) {
     process.exit(1);
   }
