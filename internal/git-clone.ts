@@ -159,6 +159,17 @@ async function getCurrentBranch(repoPath: string): Promise<string | null> {
   return result.success ? result.stdout : null;
 }
 
+/** Whether `revision` resolves to a commit the local clone already has. */
+async function hasCommit(repoPath: string, revision: string): Promise<boolean> {
+  return (await runGit(["rev-parse", "--verify", "--quiet", `${revision}^{commit}`], repoPath)).success;
+}
+
+/** Whether the clone is shallow, so fetches should stay shallow too. */
+async function isShallowRepo(repoPath: string): Promise<boolean> {
+  const result = await runGit(["rev-parse", "--is-shallow-repository"], repoPath);
+  return result.success && result.stdout === "true";
+}
+
 /**
  * Best-effort check whether a version string is a commit SHA rather than a
  * branch/tag name. `git clone --branch` only resolves the latter, so SHAs
@@ -349,7 +360,20 @@ export async function gitClone(options: GitCloneOptions): Promise<GitCloneResult
         }
       }
     } else {
-      // It's a commit or tag, just checkout
+      // It's a commit or tag. One the clone doesn't have yet, such as a
+      // bumped pin, has to be fetched before it can be checked out.
+      if (!(await hasCommit(destination, version))) {
+        const fetchArgs = ["fetch", "--quiet"];
+        if (await isShallowRepo(destination)) fetchArgs.push("--depth", "1");
+        // A tag is fetched into a local tag of the same name so later runs
+        // find it without fetching again.
+        fetchArgs.push("origin", isCommitSha(version) ? version : `refs/tags/${version}:refs/tags/${version}`);
+        const fetchResult = await runGit(fetchArgs, destination);
+        if (!fetchResult.success) {
+          throw new Error(`Failed to fetch version '${version}': ${fetchResult.stderr || fetchResult.stdout}`);
+        }
+      }
+
       const commitBefore = await getCurrentCommit(destination);
 
       const checkoutResult = await runGit(["checkout", "--quiet", version], destination);
