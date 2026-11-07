@@ -183,7 +183,7 @@ export interface SetShellResult {
  *
  * Accepts either a full path (e.g. "/bin/zsh") or just the binary name (e.g. "zsh").
  * When a binary name is given, it is resolved to a full path by looking it up in the
- * system's list of valid shells (/etc/shells on Linux and macOS).
+ * system's list of valid shells (see SHELLS_FILES).
  *
  * The function is idempotent: if the user's shell is already set to the target,
  * no changes are made.
@@ -192,7 +192,7 @@ export interface SetShellResult {
  * @param shell - Full path or binary name of the desired shell
  * @param options - Optional settings for the target user. Current user by default
  * @returns Result indicating whether a change was made and the resolved shell path
- * @throws On Windows, if sudo is not enabled, if the shell is not found in /etc/shells,
+ * @throws On Windows, if sudo is not enabled, if the shell is not a valid login shell,
  *         or if chsh fails
  */
 export async function setShell(shell: string, username?: string): Promise<SetShellResult> {
@@ -231,37 +231,52 @@ export async function setShell(shell: string, username?: string): Promise<SetShe
 }
 
 /**
+ * Files that list valid login shells. Distributions that move defaults to /usr
+ * (openSUSE's /usr/etc) may ship only the second one, or split entries between
+ * the two, so both are read.
+ */
+const SHELLS_FILES = ["/etc/shells", "/usr/etc/shells"];
+
+/**
  * Reads the list of valid login shells from the system.
- * Parses /etc/shells on Linux and macOS, ignoring comments and blank lines.
+ * Merges the entries of every file in SHELLS_FILES that exists, ignoring
+ * comments and blank lines.
  */
 async function getValidShells(): Promise<string[]> {
-  const content = await Bun.file("/etc/shells").text();
-  return content
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0 && !line.startsWith("#"));
+  const shells = new Set<string>();
+  let found = false;
+  for (const path of SHELLS_FILES) {
+    const file = Bun.file(path);
+    if (!(await file.exists())) continue;
+    found = true;
+    for (const line of (await file.text()).split("\n")) {
+      const shell = line.trim();
+      if (shell.length > 0 && !shell.startsWith("#")) shells.add(shell);
+    }
+  }
+  if (!found) throw new Error(`No list of valid shells found (looked in ${SHELLS_FILES.join(", ")})`);
+  return [...shells];
 }
 
 /**
  * Resolves a shell identifier to a full path.
  * If the input already contains a `/`, it is treated as a full path and validated
  * against the list of valid shells.
- * If it is a bare name (e.g. "zsh"), it is matched against the basenames in /etc/shells.
+ * If it is a bare name (e.g. "zsh"), it is matched against the basenames of the valid shells.
  */
 function resolveShellPath(shell: string, validShells: string[]): string {
   if (shell.includes("/")) {
-    // Full path provided — validate it exists in /etc/shells
     if (!validShells.includes(shell)) {
-      throw new Error(`Shell '${shell}' is not listed in /etc/shells. Valid shells: ${validShells.join(", ")}`);
+      throw new Error(`Shell '${shell}' is not a valid login shell. Valid shells: ${validShells.join(", ")}`);
     }
     return shell;
   }
 
-  // Bare binary name — find matching entry in /etc/shells
+  // Bare binary name - find matching valid shell
   const matches = validShells.filter((s) => s.endsWith(`/${shell}`));
 
   if (matches.length === 0) {
-    throw new Error(`No shell matching '${shell}' found in /etc/shells. Valid shells: ${validShells.join(", ")}`);
+    throw new Error(`No shell matching '${shell}' found among the valid login shells. Valid shells: ${validShells.join(", ")}`);
   }
 
   if (matches.length > 1) {
