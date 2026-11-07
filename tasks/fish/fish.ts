@@ -10,6 +10,9 @@ import { isWSL, markAsErrorHandled } from "internal/utils";
 import { exists, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
+/** Fisher release to install. Keep in sync with the fisher line in files/fish_plugins. */
+const FISHER_VERSION = "4.4.8";
+
 class FishTask extends BaseTask {
   override id = "fish";
   override async _execute(): Promise<void> {
@@ -92,10 +95,15 @@ class FishTask extends BaseTask {
       }
 
       this.setMessage("Install fisher");
+      // -f makes an HTTP error fail curl instead of handing the error page to
+      // `source`, which would still succeed on it, so curl's status is checked
+      // separately.
       await spawn([
         "fish",
         "-c",
-        "curl -sL https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source && fisher install jorgebucaran/fisher",
+        `curl -fsSL https://raw.githubusercontent.com/jorgebucaran/fisher/${FISHER_VERSION}/functions/fisher.fish | source
+        test $pipestatus[1] -eq 0; or exit 1
+        fisher install jorgebucaran/fisher@${FISHER_VERSION}`,
       ]);
     }
 
