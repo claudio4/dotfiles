@@ -349,11 +349,15 @@ export class ZypperManager extends BasePackageManager {
     result.supported = true;
     const { repoUrl } = definition.zypper;
 
+    // zypper exits with 4 both when the repo already exists and when the .repo
+    // file can't be downloaded, so check for the repo's aliases beforehand
+    // instead of trusting the exit code.
+    const [wanted, existing] = await Promise.all([this.repoFileAliases(repoUrl), this.existingAliases()]);
+    if (wanted.every((alias) => existing.has(alias))) return result;
+
     const proc = await this.execute(["zypper", "--non-interactive", "addrepo", "--gpgcheck", "--repo", repoUrl]);
 
     if (proc.exitCode !== 0) {
-      // zypper exits with 4 when the repo already exists
-      if (proc.exitCode === 4) return result;
       throw new PackageManagerError(`Failed to add Zypper repository ${definition.name} from ${repoUrl}`, {
         stdout: proc.stdout,
         stderr: proc.stderr,
@@ -363,10 +367,37 @@ export class ZypperManager extends BasePackageManager {
     // Before using the repository, we need to refresh the package list and accept the new keys
     // we delegate it to when the next install is done
     this.needsRefresh = true;
+    this.hasRefreshed = false;
     this.needsToAcceptGPGKeys = true;
 
     result.changed = true;
     return result;
+  }
+
+  /** The aliases (section names) the .repo file at `repoUrl` defines. */
+  private async repoFileAliases(repoUrl: string): Promise<string[]> {
+    const resp = await fetch(repoUrl);
+    if (!resp.ok) {
+      throw new PackageManagerError(`Failed to download Zypper repository file ${repoUrl}: ${resp.status}`);
+    }
+    const aliases = [...(await resp.text()).matchAll(/^[ \t]*\[([^\]]+)\][ \t]*$/gm)].map((m) => m[1]!.trim());
+    if (aliases.length === 0) {
+      throw new PackageManagerError(`Zypper repository file ${repoUrl} defines no repository`);
+    }
+    return aliases;
+  }
+
+  /** The aliases of the repositories zypper already has configured. */
+  private async existingAliases(): Promise<Set<string>> {
+    const proc = await this.execute(["zypper", "--non-interactive", "--xmlout", "repos"]);
+    // 6 means no repositories are defined at all.
+    if (proc.exitCode !== 0 && proc.exitCode !== 6) {
+      throw new PackageManagerError("Failed to list Zypper repositories", {
+        stdout: proc.stdout,
+        stderr: proc.stderr,
+      });
+    }
+    return new Set([...proc.stdout.matchAll(/<repo\s[^>]*\balias="([^"]*)"/g)].map((m) => m[1]!));
   }
 
   // if a repository is added, we need to accept GPG keys on refresh. So the easiest thing is to
