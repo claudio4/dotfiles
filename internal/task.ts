@@ -1,5 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
-
 /**
  * Represents the current state of a task
  */
@@ -30,6 +28,8 @@ export enum TaskStatus {
 export type SkipReason =
   | { type: "dependency-not-registered"; dependency: string }
   | { type: "dependency-failed"; dependency: string }
+  | { type: "dependency-disabled"; dependency: string }
+  | { type: "dependency-skipped"; dependency: string }
   | { type: "explicit"; reason: string }
   | { type: "condition-not-met"; reason: string };
 
@@ -52,11 +52,27 @@ export interface TaskStatusInfo {
 export type TaskStatusListener = (info: TaskStatusInfo) => void;
 
 /**
- * The chain of tasks currently waiting on each other, innermost last.
- * It is local to each internalRun execution and it propagates to depenencies calls.
- * runDependency can reject circular waits with an error instead of hanging.
+ * The tasks each task is currently waiting on, across every run in progress.
+ * runDependency checks it to reject a wait that would close a cycle with an
+ * error instead of hanging forever. It also sees cycles between tasks that
+ * were started separately, such as two top-level tasks of a profile.
  */
-const dependencyChain = new AsyncLocalStorage<Task[]>();
+const waitingOn = new Map<Task, Set<Task>>();
+
+/**
+ * The chain of waits leading from `from` to `to`, both included, or undefined
+ * when `from` is not (indirectly) waiting on `to`.
+ */
+function findWaitPath(from: Task, to: Task, seen = new Set<Task>()): Task[] | undefined {
+  if (from === to) return [to];
+  if (seen.has(from)) return undefined;
+  seen.add(from);
+  for (const next of waitingOn.get(from) ?? []) {
+    const path = findWaitPath(next, to, seen);
+    if (path) return [from, ...path];
+  }
+  return undefined;
+}
 
 /**
  * Error thrown when a task fails during execution.
@@ -369,9 +385,7 @@ export abstract class BaseTask implements Task {
 
     try {
       this.updateStatus(TaskStatus.Running);
-      // Establish this task in the dependency chain so nested runDependency
-      // calls can detect circular waits (see runDependency).
-      await dependencyChain.run([...(dependencyChain.getStore() ?? []), this], () => this._execute());
+      await this._execute();
       // _execute may have set a terminal state itself (e.g. Skipped); only
       // mark Completed when still Running so that state isn't paved over.
       if (this._status === TaskStatus.Running) {
@@ -416,33 +430,39 @@ export abstract class BaseTask implements Task {
    * @returns Wether the task run successfully or not
    */
   protected async runDependency(task: Task, optional: boolean = false): Promise<boolean> {
-    // Check if dependency was registered
-    if (!optional && task.status === TaskStatus.Unregistered) {
-      const reason: SkipReason = {
-        type: "dependency-not-registered",
-        dependency: task.id,
-      };
-      throw new TaskSkippedError(this.id, reason);
+    // A dependency the profile didn't register is not meant to run. An
+    // optional one is simply absent; a required one skips this task.
+    if (task.status === TaskStatus.Unregistered) {
+      if (optional) return false;
+      throw new TaskSkippedError(this.id, { type: "dependency-not-registered", dependency: task.id });
     }
 
-    const chain = dependencyChain.getStore() ?? [];
-    if (chain.includes(task)) {
-      const cycle = [...chain.map((t) => t.id), task.id].join(" -> ");
-      throw new TaskDependencyError(
-        this.id,
-        task.id,
-        new TaskError(task.id, `circular dependency detected: ${cycle}`),
-      );
+    // Waiting on a task that is already (indirectly) waiting on us would hang.
+    const cycle = findWaitPath(task, this);
+    if (cycle) {
+      const ids = [this, ...cycle].map((t) => t.id).join(" -> ");
+      throw new TaskDependencyError(this.id, task.id, new TaskError(task.id, `circular dependency detected: ${ids}`));
     }
+
+    // Record the wait before starting the dependency: run() executes it
+    // synchronously up to its first await, which may already be a
+    // runDependency call back to this task.
+    let waits = waitingOn.get(this);
+    if (!waits) waitingOn.set(this, (waits = new Set()));
+    waits.add(task);
 
     try {
       this.updateStatus(TaskStatus.Waiting, "Waiting for task " + task.id);
       await task.run();
       return true;
     } catch (err) {
-      if ((err instanceof TaskSkippedError || err instanceof TaskDisabledError) && optional) {
-        // Optional dependency was skipped, we can continue
-        return false;
+      if (err instanceof TaskSkippedError || err instanceof TaskDisabledError) {
+        // Optional dependency was skipped or disabled, we can continue
+        if (optional) return false;
+        // A required one means this task can't run either: skip it too,
+        // naming the dependency rather than passing on its own skip reason.
+        const type = err instanceof TaskDisabledError ? "dependency-disabled" : "dependency-skipped";
+        throw new TaskSkippedError(this.id, { type, dependency: task.id });
       }
 
       if (err instanceof TaskError) {
@@ -451,6 +471,8 @@ export abstract class BaseTask implements Task {
 
       throw err;
     } finally {
+      waits.delete(task);
+      if (waits.size === 0) waitingOn.delete(this);
       this.updateStatus(TaskStatus.Running);
     }
   }

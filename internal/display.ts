@@ -599,6 +599,10 @@ export class ProfileDisplay {
         return `Dependency not registered: ${reason.dependency}`;
       case "dependency-failed":
         return `Dependency failed: ${reason.dependency}`;
+      case "dependency-disabled":
+        return `Dependency disabled: ${reason.dependency}`;
+      case "dependency-skipped":
+        return `Dependency skipped: ${reason.dependency}`;
       case "explicit":
         return reason.reason;
       case "condition-not-met":
