@@ -1,6 +1,6 @@
 import { addToCurrentPATH, commandExists, spawn } from "internal/cmd";
 import { ensureGit } from "tasks/git/git";
-import { mkdir, touch } from "internal/fs";
+import { currentUserOwnerString, mkdir, touch } from "internal/fs";
 import { getStateHome } from "internal/user";
 import { exists, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -91,7 +91,10 @@ class HomebrewTask extends BaseTask {
     }
 
     this.setMessage("Create directory");
-    await mkdir(this.options.homebrewPath, { sudo: true });
+    // The prefix sits outside the home directory, where a directory made with
+    // sudo stays root-owned, but brew runs as (and refuses to run as anything
+    // other than) the user.
+    await mkdir(this.options.homebrewPath, { sudo: true, owner: currentUserOwnerString() });
 
     if (!commandExists("git")) {
       this.setMessage("Install git");

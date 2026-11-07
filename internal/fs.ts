@@ -787,6 +787,9 @@ export async function mkdir(path: string, options: MkdirOptions = {}): Promise<M
     const insufficientPermissions = isPermissionError(error);
 
     if (insufficientPermissions && sudoAvailable) {
+      // Directories created below are root-owned; remember where they start.
+      const firstNew = await firstMissingPath(path);
+
       // Retry with sudo using mkdir command
       const mkdirResult = await sudo(["mkdir", "-p", path]);
       if (!mkdirResult.success) {
@@ -800,10 +803,12 @@ export async function mkdir(path: string, options: MkdirOptions = {}): Promise<M
       if (shouldHandleOwnership) {
         await setOwnershipWithCommand(path, owner!);
         result.ownershipChanged = true;
-      } else if (isUnixLike && !owner) {
-        // When creating the dir with sude it will be owned by root by default, but the user expects to own it
-        // as they really don't know if sudo was user or not.
-        await setOwnershipWithCommand(path, currentUserOwnerString());
+      } else if (isUnixLike && !owner && isInsideHome(path)) {
+        // sudo leaves the new directories owned by root. Inside the home
+        // directory the user expects to own them, as they don't know whether
+        // sudo was used. Elsewhere (/etc, /opt, …) root is the right owner;
+        // pass `owner` to get something else.
+        await setOwnershipRecursive(firstNew ?? path, currentUserOwnerString());
         result.ownershipChanged = true;
       }
     } else {
@@ -904,10 +909,11 @@ async function setOwnership(path: string, ownerSpec: string, useSudo: boolean): 
 }
 
 /**
- * Returns the current user's owner string in the format "uid:gid".
+ * Returns the current user's owner string in the format "uid:gid", usable
+ * as the `owner` option.
  * @returns The current user's owner string.
  */
-function currentUserOwnerString(): string {
+export function currentUserOwnerString(): string {
   return `${process!.getuid!()}:${process!.getgid!()}`;
 }
 
