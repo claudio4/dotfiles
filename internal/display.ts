@@ -1,5 +1,4 @@
 import type { Profile } from "./profile";
-import type { disable } from "./sudo";
 import { TaskDependencyError, type TaskStatus, type TaskStatusInfo } from "./task";
 
 /**
@@ -61,10 +60,29 @@ const STATUS_PRIORITY: Record<TaskStatus, number> = {
 };
 
 /**
+ * Whether stdout can take the redrawing, coloured display. Logs, pipes, dumb
+ * terminals and NO_COLOR (any non-empty value, see https://no-color.org) get
+ * the plain one-line-per-change output instead.
+ */
+function supportsFancyOutput(): boolean {
+  if (process.stdout.isTTY !== true) return false;
+  if (process.env.TERM === "dumb") return false;
+  if (process.env.NO_COLOR) return false;
+  return true;
+}
+
+/** Width of the longest status label ("Unregistered"), for aligned plain output */
+const STATUS_LABEL_WIDTH = Math.max(...Object.values(STATUS_DISPLAY).map((d) => d.label.length));
+
+/**
  * Options for the display
  */
 export interface DisplayOptions {
-  /** Whether to use colors and emojis (default: true) */
+  /**
+   * Whether to redraw the task list in place with colors and emojis. When
+   * false, each status change is printed as its own line. Defaults to true
+   * only on a capable terminal (see supportsFancyOutput).
+   */
   fancy?: boolean;
   /** Maximum width for task IDs before truncation (default: 40) */
   maxTaskIdWidth?: number;
@@ -87,7 +105,7 @@ export class ProfileDisplay {
   constructor(profile: Profile, options: DisplayOptions = {}) {
     this.profile = profile;
     this.options = {
-      fancy: options.fancy ?? true,
+      fancy: options.fancy ?? supportsFancyOutput(),
       maxTaskIdWidth: options.maxTaskIdWidth ?? 40,
     };
     // Get terminal width, fallback to the standard 80 characters if not available
@@ -121,8 +139,13 @@ export class ProfileDisplay {
       this.taskInfoMap.set(task.id, task.getInfo());
     }
 
-    // Draw initial screen
-    this.draw();
+    // Draw initial screen. Plain output only gets the header here; tasks are
+    // printed as they change status.
+    if (this.options.fancy) {
+      this.draw();
+    } else {
+      this.writeLines([...this.drawHeader(), ""]);
+    }
 
     // Setup cleanup on exit (removed again in cleanup(), so repeated
     // start/finish cycles never stack duplicate listeners)
@@ -148,9 +171,15 @@ export class ProfileDisplay {
    * Handle task status updates
    */
   handleStatusUpdate = (info: TaskStatusInfo): void => {
+    const previous = this.taskInfoMap.get(info.id);
     this.taskInfoMap.set(info.id, info);
-    if (this.isActive) {
+    if (!this.isActive) return;
+
+    if (this.options.fancy) {
       this.scheduleDraw();
+    } else if (previous?.status !== info.status) {
+      // Message-only updates are left out to keep logs short
+      this.writeLines([this.drawStatusChange(info)]);
     }
   };
 
@@ -159,7 +188,7 @@ export class ProfileDisplay {
    * This debounces multiple rapid updates into a single redraw
    */
   private scheduleDraw(): void {
-    if (this.pendingRedraw) return;
+    if (!this.options.fancy || this.pendingRedraw) return;
 
     this.pendingRedraw = true;
     queueMicrotask(() => {
@@ -177,7 +206,11 @@ export class ProfileDisplay {
     if (!this.isActive) return;
 
     this.isActive = false;
-    this.draw();
+    if (this.options.fancy) {
+      this.draw();
+    } else {
+      this.writeLines(["", ...this.drawTasks()]);
+    }
     this.drawFinalReport();
     this.cleanup();
   }
@@ -205,21 +238,14 @@ export class ProfileDisplay {
     return this.options.fancy ? code + text + ANSI.RESET : text;
   }
 
+  private writeLines(lines: string[]): void {
+    process.stdout.write(lines.map((line) => line + "\n").join(""));
+  }
+
   /**
-   * Draw the current state to the terminal
+   * Redraw the current state in place. Fancy mode only.
    */
   private draw(): void {
-    if (!this.options.fancy) {
-      for (const line of this.drawHeader()) {
-        process.stdout.write(line + "\n");
-      }
-      process.stdout.write("\n");
-      for (const line of this.drawTasks()) {
-        process.stdout.write(line + "\n");
-      }
-      return;
-    }
-
     // Clear previous output
     if (this.linesDrawn > 0) {
       process.stdout.write(ANSI.MOVE_UP(this.linesDrawn));
@@ -312,6 +338,8 @@ export class ProfileDisplay {
     if (this.options.fancy) {
       // Emoji and colored status
       line += `  ${display.emoji}  ${display.color}`;
+    } else {
+      line += `  ${display.label.padEnd(STATUS_LABEL_WIDTH)} `;
     }
 
     // Task ID (truncated if needed)
@@ -335,23 +363,42 @@ export class ProfileDisplay {
       line += this.paint(ANSI.GRAY, " (0ms)");
     }
 
-    // Message (if any)
+    return line + this.drawDetails(info);
+  }
+
+  /**
+   * Plain-mode log line for a status change, e.g.
+   * "[    03s] Completed  tasks/git (1s)"
+   */
+  private drawStatusChange(info: TaskStatusInfo): string {
+    const elapsed = this.formatDuration(Date.now() - this.startTime).padStart(7);
+    let line = `[${elapsed}] ${STATUS_DISPLAY[info.status].label.padEnd(STATUS_LABEL_WIDTH)} ${info.id}`;
+    if (info.startTime && info.endTime) {
+      line += ` (${this.formatDuration(info.endTime - info.startTime)})`;
+    }
+    return line + this.drawDetails(info);
+  }
+
+  /**
+   * Message, skip reason and first error line, each as a " - ..." suffix
+   */
+  private drawDetails(info: TaskStatusInfo): string {
+    let details = "";
+
     if (info.message) {
-      line += this.paint(ANSI.DIM, ` - ${info.message}`);
+      details += this.paint(ANSI.DIM, ` - ${info.message}`);
     }
 
-    // Skip reason (if applicable)
     if (info.skipReason) {
-      line += this.paint(ANSI.YELLOW, ` - ${this.formatSkipReason(info.skipReason)}`);
+      details += this.paint(ANSI.YELLOW, ` - ${this.formatSkipReason(info.skipReason)}`);
     }
 
-    // Error (if applicable)
     if (info.error) {
       const errorMsg = info.error.message.split("\n")[0]; // First line only
-      line += this.paint(ANSI.RED, ` - ${errorMsg}`);
+      details += this.paint(ANSI.RED, ` - ${errorMsg}`);
     }
 
-    return line;
+    return details;
   }
 
   /**
@@ -427,6 +474,9 @@ export class ProfileDisplay {
       }
       if (counts.skipped > 0) {
         lines.push(`  Skipped:   ${counts.skipped}/${counts.total}`);
+      }
+      if (counts.disabled > 0) {
+        lines.push(`  Disabled:  ${counts.disabled}/${counts.total}`);
       }
       lines.push("");
       lines.push(`  Total time: ${this.formatDuration(totalDuration)}`);
