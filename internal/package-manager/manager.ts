@@ -1,5 +1,5 @@
 import { which, spawn } from "bun";
-import { rm } from "fs/promises";
+import { mkdtemp, rm } from "fs/promises";
 import { sudo, isEnabled as isSudoEnabled } from "internal/sudo";
 import { isTermux, markAsErrorHandled } from "internal/utils";
 import { tmpdir } from "os";
@@ -254,8 +254,11 @@ export class AptManager extends BasePackageManager {
       );
     }
 
-    // Writing to the appropiate directories is tricky becuase we need root for that. So we use a tpmdir and then copy
-    const tmp = tmpdir();
+    // Writing to the appropiate directories needs root, so the files are
+    // written to a private temporary directory first and then installed from
+    // there. mkdtemp's directory is unpredictable and only readable by us, so
+    // no other user can plant or swap the files that root installs.
+    const tmp = await mkdtemp(join(tmpdir(), "dotfiles-apt-"));
     const tmpKeyring = join(tmp, `${name}.gpg`);
     const tmpSources = join(tmp, `${name}.sources`);
 
@@ -280,9 +283,8 @@ export class AptManager extends BasePackageManager {
         });
       }
     } finally {
-      // Best effort to cleand behidn ourselves, but if it fails we don't really care. Is tmp it will go away eventuallly.
-      markAsErrorHandled(rm(tmpKeyring, { force: true }));
-      markAsErrorHandled(rm(tmpSources, { force: true }));
+      // Best effort to clean up behind ourselves. If it fails we don't really care, it's in tmp.
+      markAsErrorHandled(rm(tmp, { recursive: true, force: true }));
     }
 
     // Force a refresh on the next install so the new repo is picked up
