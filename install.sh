@@ -3,7 +3,16 @@ set -eu
 
 DOTFILES_REPO="${DOTFILES_REPO:-https://github.com/claudio4/dotfiles.git}"
 DOTFILES_BRANCH="${DOTFILES_BRANCH:-v3}"
-DOTFILES_DIR="${DOTFILES_DIR:-$HOME/dev/claudio4/dotfiles}"
+
+# Use provided dir if any, otherwise use ~/dev/claudio4/dotfiles on desktops
+# and .local/share/dotfiles on servers.
+if [ -z "${DOTFILES_DIR:-}" ]; then
+    if [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
+        DOTFILES_DIR="$HOME/Documents/dev/claudio4/dotfiles"
+    else
+        DOTFILES_DIR="$HOME/.local/share/dotfiles"
+    fi
+fi
 
 # --- Resolve SCRIPT_DIR -------------------------------------------------------
 # Detect if we're running from the repo on disk, or piped/sourced
